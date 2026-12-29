@@ -122,6 +122,7 @@ function InlineFacilityForm({
 }
 
 export default function VillaFacilitiesTab({
+  roomId = null,
   sections = [],
   loading = false,
   onReload,
@@ -174,6 +175,7 @@ export default function VillaFacilitiesTab({
       const headers = { Authorization: "Bearer " + access_token };
       const payload = {
         account_id: profile?.account_id,
+        room_id: existingSection?.room_id ?? roomId ?? null,
         title: cleanHeading,
         filter_key: "all",
         items: cleanItems,

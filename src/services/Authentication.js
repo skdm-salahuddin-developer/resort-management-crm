@@ -1,3 +1,12 @@
+const safeParse = (raw) => {
+  if (!raw || raw === "undefined" || raw === "null") return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
 const storeToken = (value, isRemeber, data) => {
   if (value) {
     if (isRemeber) {
@@ -11,34 +20,28 @@ const storeToken = (value, isRemeber, data) => {
 };
 
 const getToken = () => {
-  let access_token = localStorage.getItem("access_token");
-  if (access_token) {
-    access_token = localStorage.getItem("access_token");
-  } else {
-    access_token = sessionStorage.getItem("access_token");
-  }
+  const access_token =
+    sessionStorage.getItem("access_token") ||
+    localStorage.getItem("access_token");
   return { access_token };
 };
 
 const getProfile = () => {
-  let profile;
-  const access_profile = JSON.parse(sessionStorage.getItem("access_profile"));
+  const access_profile = safeParse(sessionStorage.getItem("access_profile"));
   if (access_profile) {
-    profile = access_profile;
-  } else {
-    profile = JSON.parse(localStorage.getItem("profile"));
-    if (profile) {
-      profile = JSON.parse(localStorage.getItem("profile"));
-    } else {
-      profile = JSON.parse(sessionStorage.getItem("profile"));
-    }
+    return { profile: access_profile };
   }
-  return { profile };
+  const sessionProfile = safeParse(sessionStorage.getItem("profile"));
+  if (sessionProfile) {
+    return { profile: sessionProfile };
+  }
+  const localProfile = safeParse(localStorage.getItem("profile"));
+  return { profile: localProfile };
 };
 
 const getAccessProfile = () => {
-  let access_profile = JSON.parse(sessionStorage.getItem("access_profile"));
-  let access_account = JSON.parse(sessionStorage.getItem("access_account"));
+  const access_profile = safeParse(sessionStorage.getItem("access_profile"));
+  const access_account = safeParse(sessionStorage.getItem("access_account"));
   return { access_profile, access_account };
 };
 

@@ -1,0 +1,185 @@
+.cnr-pms-wrap {
+  width: 100%;
+  overflow: auto;
+  max-height: 560px;
+  border: 1px solid #e8e1d7;
+  border-radius: 6px;
+  background: #ffffff;
+  position: relative;
+}
+
+.cnr-pms-wrap.is-dragging {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.cnr-pms-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.cnr-pms-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  background: #f8fafc;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #e8e1d7;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #16284c;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.cnr-pms-day-th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #f8fafc;
+  border-right: 1px solid #f1ede6;
+  border-bottom: 1px solid #e8e1d7;
+  padding: 7px 4px;
+  text-align: center;
+  vertical-align: middle;
+  font-weight: 600;
+}
+
+.cnr-pms-day-th.is-weekend {
+  background: #fbf8f3;
+}
+
+.cnr-pms-day-th.is-today {
+  background: #eff6ff;
+  box-shadow: inset 0 2px 0 #13478a;
+}
+
+.cnr-pms-room-td {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #ffffff;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #e8e1d7;
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+
+.cnr-pms-grid-td {
+  padding: 0;
+  border-bottom: 1px solid #e8e1d7;
+  vertical-align: top;
+}
+
+.cnr-pms-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.cnr-pms-lanes-bg {
+  position: relative;
+  display: flex;
+  border-bottom: 1px dashed #ece6de;
+}
+
+.cnr-pms-lane-cell {
+  flex-shrink: 0;
+  border-right: 1px solid #f1ede6;
+  height: 100%;
+}
+
+.cnr-pms-lane-cell.is-weekend {
+  background: #fbf8f3;
+}
+
+.cnr-pms-lane-cell.is-today {
+  background: #eff6ff;
+}
+
+.cnr-pms-bar {
+  position: absolute;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  z-index: 2;
+  transition: filter 0.12s ease;
+}
+
+.cnr-pms-bar:hover {
+  filter: brightness(0.92);
+}
+
+.cnr-pms-bar-booked {
+  background: #0891b2;
+}
+
+.cnr-pms-bar-check-in {
+  background: #15803d;
+}
+
+.cnr-pms-bar-check-out {
+  background: #d97706;
+}
+
+.cnr-pms-bar-default {
+  background: #64748b;
+}
+
+.cnr-pms-rates-row {
+  display: flex;
+}
+
+.cnr-pms-rate-cell {
+  flex-shrink: 0;
+  height: 44px;
+  border-right: 1px solid #f1ede6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.1s ease;
+  padding: 2px;
+}
+
+.cnr-pms-rate-cell:hover {
+  background: #eef4fc;
+}
+
+.cnr-pms-rate-cell.is-weekend {
+  background: #fbf8f3;
+}
+
+.cnr-pms-rate-cell.is-today {
+  background: #eff6ff;
+}
+
+.cnr-pms-rate-cell.is-blocked {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.cnr-pms-rate-cell.is-maintenance {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cnr-pms-rate-cell.is-selected {
+  background: #dbeafe !important;
+  outline: 1.5px dashed #13478a;
+  outline-offset: -2px;
+}

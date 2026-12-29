@@ -217,6 +217,7 @@ const EMPTY_DRAFT = (order = 1) => ({
 });
 
 export default function VillaExperiencesTab({
+  roomId = null,
   experiences = [],
   loading = false,
   onReload,
@@ -302,6 +303,7 @@ export default function VillaExperiencesTab({
         "/villa-experiences",
         {
           account_id: profile?.account_id,
+          room_id: roomId || null,
           title: cleanTitle,
           detail: String(draft.detail || "").trim(),
           price_amount: Math.max(0, Number(draft.price_amount || 0)),

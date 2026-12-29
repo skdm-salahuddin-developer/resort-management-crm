@@ -18,14 +18,13 @@ import {
   FaCalendarAlt,
   FaChevronDown,
   FaComments,
-  FaEnvelope,
-  FaPhoneAlt,
   FaSyncAlt,
   FaTrash,
 } from "react-icons/fa";
 import moment from "moment";
 import { del, get, post, put } from "../services/ApiRouting";
 import { getProfile, getToken } from "../services/Authentication";
+import ContactIcons from "../components/Common/ContactIcons";
 
 const { TextArea } = Input;
 
@@ -46,19 +45,42 @@ const stageTagColor = (st) => {
   return "blue";
 };
 
-export default function EnquiryList() {
-  const [enquiries, setEnquiries] = useState([]);
-  const [summary, setSummary] = useState({
-    total: 0,
-    new_count: 0,
-    in_progress_count: 0,
-    replied_count: 0,
-    converted_count: 0,
-    closed_count: 0,
-  });
+export default function EnquiryList({
+  initialRows = null,
+  initialSummary = null,
+  skipInitialFetch = false,
+  onDataChange = null,
+}) {
+  const [enquiries, setEnquiries] = useState(() =>
+    Array.isArray(initialRows) ? initialRows : []
+  );
+  const [summary, setSummary] = useState(
+    initialSummary || {
+      total: 0,
+      new_count: 0,
+      in_progress_count: 0,
+      replied_count: 0,
+      converted_count: 0,
+      closed_count: 0,
+    }
+  );
   const [loading, setLoading] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
+  const didHydrateRef = React.useRef(false);
+
+  useEffect(() => {
+    if (!Array.isArray(initialRows)) return;
+    if (!searchText && stageFilter === "all") {
+      setEnquiries(initialRows);
+    }
+  }, [initialRows, searchText, stageFilter]);
+
+  useEffect(() => {
+    if (initialSummary && !searchText && stageFilter === "all") {
+      setSummary(initialSummary);
+    }
+  }, [initialSummary, searchText, stageFilter]);
 
   // Detail & Reply drawer state
   const [activeEnquiry, setActiveEnquiry] = useState(null);
@@ -80,6 +102,9 @@ export default function EnquiryList() {
         const list = resp.data || [];
         setEnquiries(list);
         if (resp.summary) setSummary(resp.summary);
+        if (!search && stage === "all") {
+          onDataChange?.(list, resp.summary || null);
+        }
         setActiveEnquiry((prev) => {
           if (!prev) return prev;
           return list.find((e) => e.id === prev.id) || prev;
@@ -96,6 +121,10 @@ export default function EnquiryList() {
   };
 
   useEffect(() => {
+    if (!searchText && stageFilter === "all" && skipInitialFetch && !didHydrateRef.current) {
+      didHydrateRef.current = true;
+      return undefined;
+    }
     if (!searchText) {
       fetchEnquiries("", stageFilter);
       return undefined;
@@ -111,7 +140,7 @@ export default function EnquiryList() {
         fetchEnquiries(searchText, stageFilter, true);
       }
     };
-    const interval = setInterval(sync, 15000);
+    const interval = setInterval(sync, 60000);
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
@@ -187,12 +216,12 @@ export default function EnquiryList() {
       title: "Enquiry ID",
       dataIndex: "enquiry_code",
       key: "enquiry_code",
-      width: "13%",
+      width: "16%",
       render: (val, item) => (
         <div style={{ lineHeight: 1.35 }}>
           <div style={{ fontWeight: 700, color: "#16284c", fontSize: 12.5 }}>{val}</div>
-          <div style={{ fontSize: 11, color: "#64748b" }}>
-            {item.created_at ? moment(item.created_at).format("DD MMM YYYY") : "—"}
+          <div style={{ fontSize: 10.5, color: "#64748b" }}>
+            {item.created_at ? moment(item.created_at).format("DD MMM YY, h:mm A") : "—"}
           </div>
         </div>
       ),
@@ -200,14 +229,13 @@ export default function EnquiryList() {
     {
       title: "Customer",
       key: "guest",
-      width: "21%",
+      width: "19%",
       render: (_, item) => (
-        <div style={{ lineHeight: 1.35, wordBreak: "break-word" }}>
-          <div style={{ fontWeight: 700, color: "#16284c", fontSize: 13 }}>{item.name}</div>
-          <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
-            <div><FaPhoneAlt size={9} className="me-1" />{item.number || "—"}</div>
-            <div><FaEnvelope size={9} className="me-1" />{item.email || "—"}</div>
-          </div>
+        <div className="d-flex align-items-center flex-wrap gap-1" style={{ lineHeight: 1.35 }}>
+          <span style={{ fontWeight: 700, color: "#16284c", fontSize: 12.5 }}>
+            {item.name}
+          </span>
+          <ContactIcons phone={item.number} email={item.email} />
         </div>
       ),
     },

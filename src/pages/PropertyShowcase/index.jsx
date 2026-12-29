@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Empty, Spin, message } from "antd";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getProfile, getToken } from "../../services/Authentication";
 import { get } from "../../services/ApiRouting";
+import { getVendorMenuFlags, resolveVendorCategory } from "../../utils/vendorAccess";
 import Images from "../../components/Profile/Images";
 import PropertySelectorBar from "./components/PropertySelectorBar";
 import ListingPreviewDrawer from "./components/ListingPreviewDrawer";
@@ -32,7 +33,9 @@ export default function PropertyShowcase() {
   const { profile } = getProfile();
   const { access_token } = getToken();
   const { section: routeSection } = useParams();
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const vendorFlags = getVendorMenuFlags(resolveVendorCategory(profile));
 
   const activeSection = useMemo(
     () => resolveSectionKey(routeSection, searchParams.get("tab")),
@@ -117,11 +120,23 @@ export default function PropertyShowcase() {
     }
   };
 
+  const handleSelectProperty = (nextId) => {
+    setSelectedRoomId(Number(nextId));
+    const next = new URLSearchParams(searchParams);
+    next.set("room_id", String(nextId));
+    setSearchParams(next, { replace: true });
+  };
+
   return (
     <div className="cnr-page">
       <PropertySelectorBar
+        properties={properties}
         activeProp={activeProp}
         sectionTitle={sectionTitle}
+        isVillaVendor={vendorFlags.isVillaOnly || vendorFlags.showVillas}
+        onSelectProperty={handleSelectProperty}
+        onBackToVillas={() => navigate("/villas")}
+        onManagePackages={(prop) => navigate(`/villas?villaId=${prop.id}`)}
         onOpenPreview={openListingPreview}
       />
 

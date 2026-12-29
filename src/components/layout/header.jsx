@@ -58,7 +58,11 @@ export default function HeaderComp({
       }
     };
     loadAlerts();
-    const timer = setInterval(loadAlerts, 30000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadAlerts();
+      }
+    }, 60000);
     return () => clearInterval(timer);
   }, [access_token, profile?.account_id]);
 

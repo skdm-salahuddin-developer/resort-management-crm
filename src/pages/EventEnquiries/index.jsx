@@ -11,22 +11,45 @@ import {
   message,
 } from "antd";
 import { FaEye, FaSearch, FaSyncAlt, FaTrash } from "react-icons/fa";
+import moment from "moment";
 import { del, get, put } from "../../services/ApiRouting";
 import { getProfile, getToken } from "../../services/Authentication";
 import { ENQUIRY_STATUS_META } from "../EventSpaces/components/eventSpaceConstants";
+import ContactIcons from "../../components/Common/ContactIcons";
 import EnquiryDetailModal from "./modals/EnquiryDetailModal";
 
-export default function EventEnquiries({ embedded = false, isVillaOnly = false }) {
+export default function EventEnquiries({
+  embedded = false,
+  mode = "all",
+  isVillaOnly = false,
+  initialRows = null,
+  skipInitialFetch = false,
+  onRowsChange = null,
+  onRefreshRequest = null,
+}) {
+  const isVillaView = mode === "villa" || isVillaOnly;
   const { profile } = getProfile();
   const { access_token } = getToken();
 
   const [loading, setLoading] = useState(false);
-  const [enquiries, setEnquiries] = useState([]);
+  const [enquiries, setEnquiries] = useState(() =>
+    Array.isArray(initialRows) ? initialRows : []
+  );
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchText, setSearchText] = useState("");
   const [activeEnquiry, setActiveEnquiry] = useState(null);
 
+  useEffect(() => {
+    if (Array.isArray(initialRows)) {
+      setEnquiries(initialRows);
+    }
+  }, [initialRows]);
+
   const fetchAll = async (force = false) => {
+    if (skipInitialFetch && onRefreshRequest && force) {
+      onRefreshRequest();
+      return;
+    }
     if (!profile?.account_id) return;
     try {
       setLoading(true);
@@ -35,15 +58,24 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
         { Authorization: "Bearer " + access_token },
         { force }
       );
-      setEnquiries(Array.isArray(res?.data) ? res.data : []);
+      const rows = Array.isArray(res?.data) ? res.data : [];
+      const filteredByMode =
+        mode === "villa"
+          ? rows.filter((r) => !(Number(r.event_space_id || 0) > 0))
+          : mode === "event"
+          ? rows.filter((r) => Number(r.event_space_id || 0) > 0)
+          : rows;
+      setEnquiries(filteredByMode);
+      onRowsChange?.(filteredByMode);
     } catch {
-      message.error("Could not load event enquiries");
+      message.error("Could not load enquiries");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (skipInitialFetch) return;
     fetchAll();
     // eslint-disable-next-line
   }, [profile?.account_id]);
@@ -67,9 +99,11 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
         { status },
         { Authorization: "Bearer " + access_token }
       );
-      setEnquiries((prev) =>
-        prev.map((row) => (row.id === id ? { ...row, status } : row))
-      );
+      setEnquiries((prev) => {
+        const next = prev.map((row) => (row.id === id ? { ...row, status } : row));
+        onRowsChange?.(next);
+        return next;
+      });
       setActiveEnquiry((prev) =>
         prev && prev.id === id ? { ...prev, status } : prev
       );
@@ -84,7 +118,11 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
       await del(`/event-enquiries/${id}`, {
         Authorization: "Bearer " + access_token,
       });
-      setEnquiries((prev) => prev.filter((row) => row.id !== id));
+      setEnquiries((prev) => {
+        const next = prev.filter((row) => row.id !== id);
+        onRowsChange?.(next);
+        return next;
+      });
       message.success("Enquiry deleted");
     } catch {
       message.error("Could not delete enquiry");
@@ -93,19 +131,26 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
 
   const columns = [
     {
-      title: "Guest / Contact",
+      title: "Guest & Received",
       key: "contact",
       render: (_, row) => (
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 13, color: "#16284c" }}>
-            {row.name}
+        <div style={{ lineHeight: 1.35 }}>
+          <div className="d-flex align-items-center flex-wrap gap-1">
+            <span style={{ fontWeight: 700, fontSize: 13, color: "#16284c" }}>
+              {row.name}
+            </span>
+            <ContactIcons phone={row.phone} email={row.email} />
           </div>
-          <div style={{ fontSize: 11.5, color: "#475569" }}>{row.phone}</div>
+          {row.created_at && (
+            <div style={{ fontSize: 10.5, color: "#64748b", marginTop: 2 }}>
+              {moment(row.created_at).format("DD MMM YYYY, h:mm A")}
+            </div>
+          )}
         </div>
       ),
     },
     {
-      title: isVillaOnly ? "Villa & Experience" : "Property & Space",
+      title: isVillaView ? "Villa & Package" : "Venue & Space",
       key: "property",
       render: (_, row) => (
         <div>
@@ -113,13 +158,13 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
             {row.property_title || "—"}
           </div>
           <div style={{ fontSize: 11, color: "#64748b" }}>
-            {row.space_name || (isVillaOnly ? "Villa Enquiry" : "General Event Enquiry")}
+            {row.space_name || (isVillaView ? "Villa Enquiry" : "Event Space")}
           </div>
         </div>
       ),
     },
     {
-      title: isVillaOnly ? "Enquiry Type" : "Event Type",
+      title: isVillaView ? "Enquiry Type" : "Event Type",
       dataIndex: "event_type",
       key: "event_type",
       render: (val) => (
@@ -134,7 +179,7 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
       width: 145,
       render: (_, row) => (
         <div style={{ fontSize: 12, color: "#334155" }}>
-          <div>{row.event_date || "Flexible"}</div>
+          <div>{row.event_date ? moment(row.event_date).format("DD MMM YYYY") : "Flexible"}</div>
           <div style={{ fontSize: 11, color: "#64748b" }}>
             {row.guests ? `${row.guests} guests` : "Guests TBD"}
           </div>
@@ -247,7 +292,11 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
           <div className="d-flex align-items-center gap-2">
             <Input
               prefix={<FaSearch size={11} color="#94a3b8" />}
-              placeholder="Search name, phone, event..."
+              placeholder={
+                isVillaView
+                  ? "Search name, phone, villa..."
+                  : "Search name, phone, event..."
+              }
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               allowClear
@@ -264,7 +313,13 @@ export default function EventEnquiries({ embedded = false, isVillaOnly = false }
         <div className="cnr-table-card">
           {filtered.length === 0 ? (
             <div className="py-5">
-              <Empty description="No event enquiries yet — website callback requests will appear here automatically." />
+              <Empty
+                description={
+                  isVillaView
+                    ? "No villa enquiries yet — villa callback requests will appear here automatically."
+                    : "No event enquiries yet — venue requests will appear here automatically."
+                }
+              />
             </div>
           ) : (
             <Table

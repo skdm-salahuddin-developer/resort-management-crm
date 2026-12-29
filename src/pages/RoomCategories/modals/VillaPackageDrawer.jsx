@@ -41,6 +41,7 @@ const CATEGORY_OPTIONS = VILLA_PACKAGE_FILTER_OPTIONS.filter(
 export default function VillaPackageDrawer({
   open,
   pkg,
+  roomId = null,
   nextSortOrder = 1,
   onClose,
   onSaved,
@@ -212,6 +213,7 @@ export default function VillaPackageDrawer({
       const headers = { Authorization: "Bearer " + access_token };
       const payload = {
         account_id: profile?.account_id,
+        room_id: pkg?.room_id ?? roomId ?? null,
         category_key: categoryKey,
         eyebrow: eyebrow.trim().toUpperCase(),
         name: cleanName,

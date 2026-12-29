@@ -26,6 +26,8 @@ import VillaPackageDrawer from "../modals/VillaPackageDrawer";
 import fallbackResortImg from "../../../assets/6321602.jpg";
 
 export default function VillaPackagesTab({
+  roomId = null,
+  villaName = "",
   packages = [],
   loading = false,
   onReload,
@@ -91,7 +93,11 @@ export default function VillaPackagesTab({
           <div className="d-flex align-items-start gap-2" style={{ minWidth: 0 }}>
             <img
               src={pkg.image || fallbackResortImg}
-              alt={pkg.image_alt || pkg.name}
+              alt=""
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = fallbackResortImg;
+              }}
               style={{
                 width: 62,
                 height: 46,
@@ -276,6 +282,11 @@ export default function VillaPackagesTab({
         <div>
           <div style={{ fontSize: 15, fontWeight: 700, color: "#16284c" }}>
             Villa Packages ({packages.length})
+            {villaName && (
+              <span style={{ fontWeight: 500, fontSize: 13, color: "#64748b", marginLeft: 6 }}>
+                — {villaName}
+              </span>
+            )}
           </div>
           <div style={{ fontSize: 12, color: "#64748b" }}>
             Manage base, weekend, holiday rates, meal plans, perks, and sold-out dates.
@@ -322,6 +333,7 @@ export default function VillaPackagesTab({
       <VillaPackageDrawer
         open={drawerOpen}
         pkg={editingPkg}
+        roomId={roomId}
         nextSortOrder={nextSortOrder}
         onClose={() => setDrawerOpen(false)}
         onSaved={() => onReload?.()}

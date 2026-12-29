@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -16,6 +16,7 @@ import {
   message,
 } from "antd";
 import { FaEdit, FaPlus, FaTrash } from "react-icons/fa";
+import { get } from "../../../services/ApiRouting";
 
 const MEAL_TYPE_OPTIONS = [
   { value: "none", label: "No meals included" },
@@ -42,13 +43,23 @@ const CANCEL_OPTIONS = [
   { value: "non_refundable", label: "Non-refundable (100% fee)" },
 ];
 
-const COUPON_OPTIONS = [
-  { value: "", label: "Auto (best eligible offer)" },
-  { value: "NONE", label: "No offer" },
-  { value: "SANCTUARY10", label: "SANCTUARY10 (10% off)" },
-  { value: "WELCOME1500", label: "WELCOME1500 (₹1,500 off)" },
-  { value: "WEEKEND15", label: "WEEKEND15 (15% off · 3+ nts)" },
+const DISCOUNT_TYPE_OPTIONS = [
+  { value: "none", label: "No built-in offer" },
+  { value: "percent", label: "Percentage (% off)" },
+  { value: "flat", label: "Flat amount (₹ off / night)" },
 ];
+
+function computeBuiltInDiscount(listPrice, discountType, discountValue) {
+  const safeList = Math.max(0, Number(listPrice || 0));
+  const val = Math.max(0, Number(discountValue || 0));
+  if (discountType === "percent" && val > 0) {
+    return Math.round((safeList * Math.min(90, val)) / 100);
+  }
+  if (discountType === "flat" && val > 0) {
+    return Math.min(safeList, val);
+  }
+  return 0;
+}
 
 const DEFAULT_CANCEL_TIERS = [
   { hours_before: 168, fee_percent: 0 },
@@ -109,6 +120,9 @@ const EMPTY_FORM = {
   extra_child_meal_price: 0,
   price_mode: "flat",
   price_amount: 0,
+  discount_type: "none",
+  discount_value: 0,
+  discount_label: "",
   cancellation: "free",
   cancellation_tiers: DEFAULT_CANCEL_TIERS,
   coupon_code: "",
@@ -124,6 +138,45 @@ export default function VillaPackagePlansEditor({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingIdx, setEditingIdx] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [liveCoupons, setLiveCoupons] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    get("/public/coupons")
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        setLiveCoupons(rows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const couponOptions = useMemo(() => {
+    const opts = [
+      { value: "", label: "None (let guest apply any coupon)" },
+      { value: "NONE", label: "No linked coupon" },
+    ];
+    const seen = new Set(["", "NONE"]);
+    liveCoupons.forEach((c) => {
+      const code = String(c?.code || "").trim().toUpperCase();
+      if (!code || seen.has(code)) return;
+      seen.add(code);
+      const benefit =
+        c.type === "percent"
+          ? `${Number(c.value || 0)}% off`
+          : `₹${Number(c.value || 0).toLocaleString("en-IN")} off`;
+      const nightsTxt = Number(c.minNights || 1) > 1 ? ` · ${c.minNights}+ nts` : "";
+      opts.push({ value: code, label: `${code} (${benefit}${nightsTxt})` });
+    });
+    const current = String(form.coupon_code || "").trim().toUpperCase();
+    if (current && !seen.has(current)) {
+      opts.push({ value: current, label: current });
+    }
+    return opts;
+  }, [liveCoupons, form.coupon_code]);
 
   const openAdd = () => {
     setEditingIdx(null);
@@ -152,6 +205,11 @@ export default function VillaPackagePlansEditor({
       extra_child_meal_price: Number(row.extra_child_meal_price || 0),
       price_mode: row.price_mode || "flat",
       price_amount: Number(row.price_amount || 0),
+      discount_type: ["percent", "flat"].includes(row.discount_type)
+        ? row.discount_type
+        : "none",
+      discount_value: Number(row.discount_value || 0),
+      discount_label: String(row.discount_label || ""),
       cancellation: row.cancellation || "free",
       cancellation_tiers:
         row.cancellation === "non_refundable"
@@ -197,6 +255,20 @@ export default function VillaPackagePlansEditor({
       extra_child_meal_price:
         form.meal_type === "none" ? 0 : Math.max(0, Number(form.extra_child_meal_price || 0)),
       price_amount: Math.max(0, Number(form.price_amount || 0)),
+      discount_type:
+        ["percent", "flat"].includes(form.discount_type) && Number(form.discount_value || 0) > 0
+          ? form.discount_type
+          : "none",
+      discount_value:
+        form.discount_type === "percent"
+          ? Math.max(0, Math.min(90, Number(form.discount_value || 0)))
+          : form.discount_type === "flat"
+          ? Math.max(0, Number(form.discount_value || 0))
+          : 0,
+      discount_label:
+        ["percent", "flat"].includes(form.discount_type) && Number(form.discount_value || 0) > 0
+          ? String(form.discount_label || "").trim()
+          : "",
       cancellation_tiers: (() => {
         if (form.cancellation === "non_refundable") return [];
         const byHours = new Map();
@@ -238,14 +310,28 @@ export default function VillaPackagePlansEditor({
     onChange(plans.filter((_, i) => i !== idx));
   };
 
+  const listNightly = Number(basePrice || 0) + Number(form.price_amount || 0);
+  const builtInOff =
+    form.price_mode === "per_guest"
+      ? 0
+      : computeBuiltInDiscount(listNightly, form.discount_type, form.discount_value);
+  const finalNightly = Math.max(0, listNightly - builtInOff);
   const finalPreview =
     form.price_mode === "per_guest"
       ? `₹${Number(basePrice || 0).toLocaleString("en-IN")} + ₹${Number(
           form.price_amount || 0
-        ).toLocaleString("en-IN")}/guest`
-      : `₹${(Number(basePrice || 0) + Number(form.price_amount || 0)).toLocaleString(
+        ).toLocaleString("en-IN")}/guest${
+          form.discount_type !== "none" && Number(form.discount_value || 0) > 0
+            ? form.discount_type === "percent"
+              ? ` (-${Math.min(90, Number(form.discount_value))}%)`
+              : ` (-₹${Number(form.discount_value).toLocaleString("en-IN")})`
+            : ""
+        }`
+      : builtInOff > 0
+      ? `₹${finalNightly.toLocaleString("en-IN")} / night (was ₹${listNightly.toLocaleString(
           "en-IN"
-        )} / night`;
+        )}, -₹${builtInOff.toLocaleString("en-IN")})`
+      : `₹${listNightly.toLocaleString("en-IN")} / night`;
 
   const columns = [
     {
@@ -279,9 +365,17 @@ export default function VillaPackagePlansEditor({
                 {summarizeCancelTiers(row.cancellation_tiers, row.cancellation)}
               </span>
             )}
+            {row.discount_type && row.discount_type !== "none" && Number(row.discount_value || 0) > 0 && (
+              <Tag color="green" style={{ margin: 0, fontSize: 9.5, lineHeight: "15px" }}>
+                {row.discount_label || "Package Offer"}:{" "}
+                {row.discount_type === "percent"
+                  ? `${row.discount_value}% off`
+                  : `₹${Number(row.discount_value).toLocaleString("en-IN")} off`}
+              </Tag>
+            )}
             {row.coupon_code && row.coupon_code !== "NONE" && (
               <Tag color="gold" style={{ margin: 0, fontSize: 9.5, lineHeight: "15px" }}>
-                {row.coupon_code}
+                +{row.coupon_code}
               </Tag>
             )}
             <span style={{ fontSize: 10.5, color: "#64748b" }}>
@@ -371,16 +465,39 @@ export default function VillaPackagePlansEditor({
       width: 130,
       align: "right",
       render: (_, row) => {
-        const finalPrice =
+        const rawPrice =
           row.price_mode === "per_guest"
             ? Number(basePrice || 0)
             : Number(basePrice || 0) + Number(row.price_amount || 0);
+        const off =
+          row.price_mode === "per_guest"
+            ? 0
+            : computeBuiltInDiscount(rawPrice, row.discount_type, row.discount_value);
+        const netPrice = Math.max(0, rawPrice - off);
         return (
-          <strong style={{ fontSize: 12.5, color: "#16284c" }}>
-            {row.price_mode === "per_guest"
-              ? `₹${finalPrice.toLocaleString("en-IN")}+`
-              : `₹${finalPrice.toLocaleString("en-IN")}`}
-          </strong>
+          <div style={{ lineHeight: 1.2 }}>
+            {off > 0 && (
+              <div
+                style={{
+                  fontSize: 10.5,
+                  color: "#94a3b8",
+                  textDecoration: "line-through",
+                }}
+              >
+                ₹{rawPrice.toLocaleString("en-IN")}
+              </div>
+            )}
+            <strong
+              style={{
+                fontSize: 12.5,
+                color: off > 0 ? "#15803d" : "#16284c",
+              }}
+            >
+              {row.price_mode === "per_guest"
+                ? `₹${rawPrice.toLocaleString("en-IN")}+`
+                : `₹${netPrice.toLocaleString("en-IN")}`}
+            </strong>
+          </div>
         );
       },
     },
@@ -660,14 +777,86 @@ export default function VillaPackagePlansEditor({
           </Col>
 
           <Col span={24}>
+            <div
+              className="rounded-2 p-2.5"
+              style={{ background: "#f8fafc", border: "1px solid #e2e8f0" }}
+            >
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <span style={{ fontSize: 12, fontWeight: 600, color: "#16284c" }}>
+                  Built-in Package Offer (Early-Bird / Rate Discount)
+                </span>
+                <span style={{ fontSize: 10.5, color: "#15803d", fontWeight: 600 }}>
+                  Stacks with 1 extra coupon at checkout
+                </span>
+              </div>
+              <Row gutter={[8, 8]}>
+                <Col xs={24} sm={8}>
+                  <div style={{ fontSize: 11, color: "#475569", marginBottom: 2 }}>
+                    Offer Type
+                  </div>
+                  <Select
+                    size="small"
+                    className="w-100"
+                    value={form.discount_type || "none"}
+                    onChange={(val) =>
+                      setForm((p) => ({
+                        ...p,
+                        discount_type: val,
+                        discount_value: val === "none" ? 0 : p.discount_value,
+                        discount_label: val === "none" ? "" : p.discount_label,
+                      }))
+                    }
+                    options={DISCOUNT_TYPE_OPTIONS}
+                  />
+                </Col>
+                {form.discount_type !== "none" && (
+                  <>
+                    <Col xs={12} sm={7}>
+                      <div style={{ fontSize: 11, color: "#475569", marginBottom: 2 }}>
+                        {form.discount_type === "percent" ? "Percent (%)" : "Amount (₹ / night)"}
+                      </div>
+                      <InputNumber
+                        size="small"
+                        className="w-100"
+                        min={0}
+                        max={form.discount_type === "percent" ? 90 : undefined}
+                        prefix={form.discount_type === "flat" ? "₹" : undefined}
+                        addonAfter={form.discount_type === "percent" ? "%" : undefined}
+                        value={form.discount_value}
+                        onChange={(val) =>
+                          setForm((p) => ({ ...p, discount_value: val ?? 0 }))
+                        }
+                      />
+                    </Col>
+                    <Col xs={12} sm={9}>
+                      <div style={{ fontSize: 11, color: "#475569", marginBottom: 2 }}>
+                        Offer Label
+                      </div>
+                      <Input
+                        size="small"
+                        maxLength={60}
+                        value={form.discount_label}
+                        placeholder="e.g. Early Bird Offer"
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, discount_label: e.target.value }))
+                        }
+                      />
+                    </Col>
+                  </>
+                )}
+              </Row>
+            </div>
+          </Col>
+
+          <Col span={24}>
             <label className="form-label mb-1" style={{ fontSize: 12, fontWeight: 600 }}>
-              Offer / Coupon Code
+              Optional Extra Coupon Code
             </label>
             <Select
               className="w-100"
               value={form.coupon_code || ""}
               onChange={(val) => setForm((p) => ({ ...p, coupon_code: val }))}
-              options={COUPON_OPTIONS}
+              options={couponOptions}
             />
           </Col>
 

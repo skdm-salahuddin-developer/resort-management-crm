@@ -24,7 +24,7 @@ import { MdEditDocument, MdFoodBank } from "react-icons/md";
 import { BiFoodTag, BiSolidFoodMenu } from "react-icons/bi";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
-import { getProfile, getToken, removeToken } from "../../services/Authentication";
+import { getAccessProfile, getProfile, getToken, removeToken } from "../../services/Authentication";
 import { get } from "../../services/ApiRouting";
 import {
   getVendorMenuFlags,
@@ -42,6 +42,7 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
   const dispatch = useDispatch();
   const location = useLocation();
   const [liveCategory, setLiveCategory] = useState(null);
+  const [villaCount, setVillaCount] = useState(1);
   const [unreadEnquiries, setUnreadEnquiries] = useState(0);
 
   useEffect(() => {
@@ -58,7 +59,9 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
     dispatch(setUserToken({ token: null }));
   };
 
-  const isSuperAdminSelf = !isAdminAccess && profile?.role === "SuperAdmin";
+  const { access_profile } = getAccessProfile();
+  const isSuperAdminSelf =
+    !isAdminAccess && !access_profile && profile?.role === "SuperAdmin";
 
   useEffect(() => {
     if (isSuperAdminSelf || !access_token || !profile?.account_id) return;
@@ -76,6 +79,11 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
         if (cat !== null && cat !== undefined) {
           setLiveCategory(String(cat));
         }
+        const propsList = Array.isArray(resp?.data?.properties)
+          ? resp.data.properties
+          : [];
+        const topCount = propsList.filter((p) => !p.parent_room_id).length;
+        setVillaCount(topCount);
       })
       .catch(() => {
         // Fallback to category cached in login profile
@@ -91,7 +99,8 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
   );
 
   const studioRoomQuery = useMemo(() => {
-    const rid = new URLSearchParams(location.search).get("room_id");
+    const params = new URLSearchParams(location.search);
+    const rid = params.get("room_id") || params.get("villaId");
     return rid ? `?room_id=${encodeURIComponent(rid)}` : "";
   }, [location.search]);
 
@@ -107,6 +116,12 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
               label: "Vendor Accounts",
               icon: <FaUsers size={14} />,
               onClick: () => navigate("/accounts-list"),
+            },
+            {
+              key: "/settlements",
+              label: "Settlements & Invoices",
+              icon: <FaRupeeSign size={13} />,
+              onClick: () => navigate("/settlements"),
             },
             {
               key: "/enquiries",
@@ -182,7 +197,7 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
           menuFlags.isVillaOnly
             ? {
                 key: "/villas",
-                label: "My Villa",
+                label: villaCount >= 2 ? "My Villas" : "My Villa",
                 icon: <FaHome size={14} />,
                 onClick: () => navigate("/villas"),
               }
@@ -343,7 +358,7 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
         ],
       },
     ];
-  }, [isSuperAdminSelf, isOpen, navigate, studioRoomQuery, menuFlags, unreadEnquiries]);
+  }, [isSuperAdminSelf, isOpen, navigate, studioRoomQuery, menuFlags, villaCount, unreadEnquiries]);
 
   const footerMenuItems = useMemo(() => {
     const items = [];

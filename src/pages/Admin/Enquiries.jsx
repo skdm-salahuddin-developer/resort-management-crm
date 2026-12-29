@@ -5,48 +5,44 @@ import PageTitle from "../../components/PageTitle/PageTitle";
 import TableComp from "../../components/Table/TableComp";
 import { get } from "../../services/ApiRouting";
 import { getToken } from "../../services/Authentication";
+import ContactIcons from "../../components/Common/ContactIcons";
 
 const columns = [
   {
-    title: "Room",
+    title: "Property",
     dataIndex: "account_name",
     key: "account_name",
-    width: "16%",
+    width: "18%",
   },
   {
     title: "Guest / Lead",
-    dataIndex: "name",
-    key: "name",
-    width: "14%",
-  },
-  {
-    title: "Phone",
-    dataIndex: "phone",
-    key: "phone",
-    width: "12%",
-  },
-  {
-    title: "Email",
-    dataIndex: "email",
-    key: "email",
-    width: "16%",
+    dataIndex: "guest",
+    key: "guest",
+    width: "18%",
   },
   {
     title: "Enquiry Details",
     dataIndex: "message",
     key: "message",
-    width: "24%",
+    width: "28%",
   },
   {
-    title: "Dates",
+    title: "Stay Dates",
     dataIndex: "stay_dates",
     key: "stay_dates",
-    width: "12%",
+    width: "13%",
+  },
+  {
+    title: "Received",
+    dataIndex: "received_at",
+    key: "received_at",
+    width: "14%",
   },
   {
     title: "Status",
     dataIndex: "status",
     key: "status",
+    width: "9%",
   },
 ];
 
@@ -71,9 +67,12 @@ export default function Enquiries() {
           resp.data.map((item, idx) => ({
             key: item.id || idx,
             account_name: item.account_name || "Platform Lead",
-            name: item.name || "-",
-            phone: item.number || "-",
-            email: item.email || "-",
+            guest: (
+              <div className="d-flex align-items-center flex-wrap gap-1">
+                <span style={{ fontWeight: 600, color: "#16284c" }}>{item.name || "-"}</span>
+                <ContactIcons phone={item.number} email={item.email} />
+              </div>
+            ),
             message: (
               <div>
                 {item.subject && <strong>{item.subject}: </strong>}
@@ -86,6 +85,11 @@ export default function Enquiries() {
                     item.check_out ? moment(item.check_out).format("DD MMM") : "-"
                   }`
                 : "-",
+            received_at: (
+              <span style={{ fontSize: 11.5, color: "#64748b" }}>
+                {item.created_at ? moment(item.created_at).format("DD MMM YY, h:mm A") : "—"}
+              </span>
+            ),
             status: <Tag color={item.status ? "green" : "default"}>{item.status ? "Active" : "Closed"}</Tag>,
           }))
         );

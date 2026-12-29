@@ -1,13 +1,73 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { MdBedroomParent, MdCancel, MdVpnKey } from "react-icons/md";
-import { FaTrash, FaUser } from "react-icons/fa6";
+import { FaCalendarPlus, FaEdit } from "react-icons/fa";
+import { FaDoorOpen, FaUser } from "react-icons/fa6";
 import dayjs from "dayjs";
-import { get, post } from "../../../services/ApiRouting";
-import { Dropdown, Input, Modal, Select, Spin, message } from "antd";
+import { Button, Dropdown, Spin } from "antd";
+import { get } from "../../../services/ApiRouting";
 import NotFoundComman from "../../NotFound/NotFoundComman";
 import { getProfile, getToken } from "../../../services/Authentication";
 import { useDrawerContext } from "../../../context/DrawerControlContext";
-import { FaDoorOpen, FaEdit } from "react-icons/fa";
+import AvailabilityBulkModal from "./AvailabilityBulkModal";
+import "./BookingCalendar.css";
+
+const ROOM_COL_W = 192;
+const DAY_COL_W = 104;
+const LANE_H = 34;
+
+const barStatusClass = (status) => {
+  const s = String(status || "").toLowerCase();
+  if (s === "booked") return "cnr-pms-bar-booked";
+  if (s === "check in" || s === "check-in") return "cnr-pms-bar-check-in";
+  if (s === "check out" || s === "check-out") return "cnr-pms-bar-check-out";
+  return "cnr-pms-bar-default";
+};
+
+function buildRoomLanes(roomBookings, calenderList) {
+  if (!calenderList.length || !roomBookings.length) return { laneCount: 0, bars: [] };
+  const rangeStart = dayjs(calenderList[0]).startOf("day");
+  const rangeEnd = dayjs(calenderList[calenderList.length - 1]).startOf("day");
+
+  const segments = [];
+  for (const b of roomBookings) {
+    if (!b.from) continue;
+    const checkIn = dayjs(b.from).startOf("day");
+    const rawOut = b.to ? dayjs(b.to).startOf("day") : checkIn;
+    const lastNight = rawOut.isAfter(checkIn) ? rawOut.subtract(1, "day") : checkIn;
+
+    if (lastNight.isBefore(rangeStart) || checkIn.isAfter(rangeEnd)) continue;
+
+    const startIdx = Math.max(0, checkIn.diff(rangeStart, "day"));
+    const endIdx = Math.min(calenderList.length - 1, lastNight.diff(rangeStart, "day"));
+    const totalNights = Math.max(1, rawOut.diff(checkIn, "day"));
+
+    segments.push({
+      ...b,
+      startIdx,
+      endIdx,
+      span: endIdx - startIdx + 1,
+      totalNights,
+      clippedLeft: checkIn.isBefore(rangeStart),
+      clippedRight: lastNight.isAfter(rangeEnd),
+    });
+  }
+
+  segments.sort((a, b) => a.startIdx - b.startIdx || b.span - a.span);
+
+  const laneEnds = [];
+  const bars = segments.map((seg) => {
+    let laneIdx = laneEnds.findIndex((end) => end < seg.startIdx);
+    if (laneIdx === -1) {
+      laneIdx = laneEnds.length;
+      laneEnds.push(seg.endIdx);
+    } else {
+      laneEnds[laneIdx] = seg.endIdx;
+    }
+    return { ...seg, laneIdx };
+  });
+
+  return { laneCount: laneEnds.length, bars };
+}
 
 export default function BookingList({
   dateRange,
@@ -15,431 +75,479 @@ export default function BookingList({
   data,
   availabilityRows = [],
   fetchData,
-  handleCreateBooking,
 }) {
-  const [calenderList, setCalenderList] = useState([]);
   const [loading, setLoading] = useState(false);
   const { access_token } = getToken();
   const { profile } = getProfile();
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
   const { setDrawerData } = useDrawerContext();
   const [rooms, setRooms] = useState([]);
+
   const [availModalOpen, setAvailModalOpen] = useState(false);
-  const [availSaving, setAvailSaving] = useState(false);
-  const [availForm, setAvailForm] = useState({
-    room_id: null,
-    room_name: "",
-    room_no: "",
-    from: "",
-    to: "",
-    status: "blocked",
-    daily_price: "",
-    note: "",
-    units: [],
-  });
+  const [availInitial, setAvailInitial] = useState(null);
+  const [dragState, setDragState] = useState(null);
 
-  const getCellOverride = (roomId, dateStr) =>
-    availabilityRows.find(
-      (a) =>
-        Number(a.room_id) === Number(roomId) &&
-        String(a.date).slice(0, 10) === dateStr &&
-        (!a.room_no || a.room_no === "")
-    ) || null;
+  const todayStr = useMemo(() => dayjs().format("YYYY-MM-DD"), []);
 
-  const openAvailabilityModal = (room, dateStr) => {
-    const existing = getCellOverride(room.id, dateStr);
-    setAvailForm({
-      room_id: room.id,
-      room_name: room.room_villa_name,
+  const calenderList = useMemo(() => {
+    if (!dateRange?.[0] || !dateRange?.[1]) return [];
+    const start = dayjs(dateRange[0]).startOf("day");
+    const end = dayjs(dateRange[1]).startOf("day");
+    const list = [];
+    let cursor = start;
+    let guard = 0;
+    while (!cursor.isAfter(end) && guard < 120) {
+      list.push(cursor.format("YYYY-MM-DD"));
+      cursor = cursor.add(1, "day");
+      guard += 1;
+    }
+    return list;
+  }, [dateRange]);
+
+  const overrideMap = useMemo(() => {
+    const map = new Map();
+    for (const row of availabilityRows) {
+      if (row.room_no && row.room_no !== "") continue;
+      map.set(`${row.room_id}::${String(row.date).slice(0, 10)}`, row);
+    }
+    return map;
+  }, [availabilityRows]);
+
+  const bookingsByRoom = useMemo(() => {
+    const map = new Map();
+    for (const b of data || []) {
+      const key = String(b.room_id || b.room || "");
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(b);
+    }
+    return map;
+  }, [data]);
+
+  const fetchRoomData = useCallback(
+    async (search) => {
+      if (!profile?.account_id || !access_token) return;
+      try {
+        setLoading(true);
+        const resp = await get(
+          `/rooms-detail/${profile.account_id}/0/50${
+            search ? "/" + encodeURIComponent(search) : ""
+          }`,
+          { Authorization: "Bearer " + access_token }
+        );
+        setRooms(Array.isArray(resp?.data) ? resp.data : []);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [access_token, profile?.account_id]
+  );
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fetchRoomData(searchText);
+    }, searchText ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [fetchRoomData, searchText]);
+
+  const openModalForRange = useCallback(
+    (room, fromStr, toStr) => {
+      const [from, to] = fromStr <= toStr ? [fromStr, toStr] : [toStr, fromStr];
+      const existing = overrideMap.get(`${room.id}::${from}`);
+      const isSingle = from === to;
+      setAvailInitial({
+        room_id: room.id,
+        room_no: "",
+        from,
+        to,
+        status: existing?.status || "available",
+        daily_price: isSingle && existing?.daily_price ? existing.daily_price : "",
+        note: isSingle ? existing?.note || "" : "",
+      });
+      setAvailModalOpen(true);
+    },
+    [overrideMap]
+  );
+
+  useEffect(() => {
+    if (!dragState) return undefined;
+    const handleMouseUp = () => {
+      const { room, startDate, endDate } = dragState;
+      setDragState(null);
+      openModalForRange(room, startDate, endDate);
+    };
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => window.removeEventListener("mouseup", handleMouseUp);
+  }, [dragState, openModalForRange]);
+
+  const openBulkUpdate = () => {
+    setAvailInitial({
+      room_id: rooms.length > 1 ? "all" : rooms[0]?.id ?? "",
       room_no: "",
-      from: dateStr,
-      to: dateStr,
-      status: existing?.status || "blocked",
-      daily_price: existing?.daily_price ? String(existing.daily_price) : "",
-      note: existing?.note || "",
-      units: room.rooms || [],
+      from: calenderList[0] || todayStr,
+      to: calenderList[Math.min(2, Math.max(0, calenderList.length - 1))] || todayStr,
+      status: "available",
+      daily_price: "",
+      note: "",
     });
     setAvailModalOpen(true);
   };
 
-  const handleSaveAvailability = async () => {
-    if (!availForm.room_id || !availForm.from || !availForm.to) return;
-    try {
-      setAvailSaving(true);
-      await post(
-        "/room-availability",
-        {
-          room_id: availForm.room_id,
-          room_no: availForm.room_no || "",
-          from: availForm.from,
-          to: availForm.to,
-          status: availForm.status,
-          daily_price: availForm.daily_price !== "" ? Number(availForm.daily_price) : null,
-          note: availForm.note,
-        },
-        { Authorization: "Bearer " + access_token }
-      );
-      message.success("Availability updated");
-      setAvailModalOpen(false);
-      fetchData();
-    } catch (err) {
-      message.error(err?.response?.data?.message || "Could not update availability");
-    } finally {
-      setAvailSaving(false);
-    }
-  };
-
-  const handleGetDateList = () => {
-    const datesInRange = [];
-    const currentDate = new Date(dateRange[0]);
-    const endDateObj = new Date(dateRange[1]);
-
-    // Reset time to midnight for accurate date comparison
-    currentDate.setHours(0, 0, 0, 0);
-    endDateObj.setHours(0, 0, 0, 0);
-
-    while (currentDate <= endDateObj) {
-      datesInRange.push(currentDate.toISOString().split("T")[0]); // Push the date in YYYY-MM-DD format
-      currentDate.setDate(currentDate.getDate() + 1); // Move to the next day
-    }
-
-    datesInRange.splice(0, 1);
-
-    setCalenderList(datesInRange);
-  };
-
-  useEffect(() => {
-    const render = setTimeout(() => {
-      handleGetDateList();
-    }, 500);
-
-    return () => clearTimeout(render);
-  }, [dateRange]);
-
-  // =========== Find Data Width ==========
-  const findWidth = (from, to) => {
-    const datesInRange = [];
-    const currentDate = new Date(from);
-    const endDateObj = new Date(to);
-    while (currentDate <= endDateObj) {
-      datesInRange.push(currentDate.toISOString().split("T")[0]); // Push the date in YYYY-MM-DD format
-      currentDate.setDate(currentDate.getDate() + 1); // Move to the next day
-    }
-
-    return 150 * datesInRange.length;
-  };
-
-  const fetchRoomData = async (page, limit, search) => {
-    try {
-      setLoading(true);
-      const header = {
-        Authorization: "Bearer " + access_token,
-      };
-      const resp = await get(
-        `/rooms-detail/${profile.account_id}/${page - 1}/${limit}${
-          search !== "" ? "/" + search : ""
-        }`,
-        header
-      );
-      if (resp) {
-        setLoading(false);
-        setRooms(resp.data);
-        fetchData();
-      }
-    } catch (error) {
-      console.error(error);
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const renderTime = setTimeout(() => {
-      fetchRoomData(0, 10, searchText);
-    }, 300);
-
-    return () => clearTimeout(renderTime);
-  }, [page, limit, searchText]);
-
-  const selectedBooking = (value) => {
-    setDrawerData({
-      title: "Checkout Details",
-      width: 450,
-      type: "BookingDetail",
-      isOpen: true,
-      value: value,
-    });
-  };
-
-  const filterData = (valueName, value) =>
-    data.filter((valueCheck) => {
-      const currentDate = new Date(valueCheck.from);
-      const endDateObj = new Date(valueCheck.to);
-      const selectedDate = new Date(dateRange[0]);
-      const datesInRange = [];
-      selectedDate.setHours(0, 0, 0, 0); // Reset hours to ensure comparison is only by date
-
-      while (currentDate <= endDateObj) {
-        if (currentDate >= selectedDate) {
-          datesInRange.push(currentDate.toISOString().split("T")[0]); // Push the date in YYYY-MM-DD format
-        }
-        currentDate.setDate(currentDate.getDate() + 1); // Move to the next day
-      }
-      valueCheck.from = datesInRange[0];
-
-      return (
-        valueName.room_villa_name === valueCheck.room &&
-        datesInRange[0] === dayjs(value).format("YYYY-MM-DD")
-      );
-    });
-
   const handleViewBookingDetail = (title, typeCheck, id) => {
     setDrawerData({
-      title: title,
+      title,
       type: typeCheck,
       width: 400,
       isOpen: true,
-      id: id,
+      id,
     });
   };
 
+  const isDateInDrag = (roomId, dateStr) => {
+    if (!dragState || dragState.room.id !== roomId) return false;
+    const [a, b] =
+      dragState.startDate <= dragState.endDate
+        ? [dragState.startDate, dragState.endDate]
+        : [dragState.endDate, dragState.startDate];
+    return dateStr >= a && dateStr <= b;
+  };
+
+  const gridWidth = calenderList.length * DAY_COL_W;
+
   return (
     <Spin spinning={loading}>
-      <div className="bookingDetail">
-        <table>
-          <tbody className="table_detail">
-            <tr className="table_row">
-              <td>
-                <div className="table_head">
-                  <table>
-                    <thead>
-                      <tr>
-                        <td className="table_cell sticky-cell">
-                          <MdBedroomParent /> Rooms
-                        </td>
-                        {calenderList.map((value) => (
-                          <td className="table_cell">
-                            {dayjs(value).format("DD MMM YYYY")}
-                          </td>
-                        ))}
-                      </tr>
-                    </thead>
-                  </table>
-                </div>
-              </td>
-            </tr>
-
-            {rooms.map((valueName, i) => (
-              <tr className="table_row" key={i}>
-                <td>
-                  <div className="table_head_body">
-                    <table>
-                      <thead>
-                        <tr>
-                          <td className="table_cell sticky-cell">
-                            <h6>{valueName.room_villa_name}</h6>
-                          </td>
-                          {calenderList.map((value, index) => (
-                            <td
-                              className="table_cell booking-cell"
-                              key={index}
-                              style={{
-                                height:
-                                  filterData(valueName, value).length * 50,
-                              }}
-                            >
-                              {filterData(valueName, value).length > 0 ? (
-                                <div className="dataGet d-flex align-items-start flex-column m-0 py-2">
-                                  {filterData(valueName, value).map(
-                                    (valueData) => (
-                                      <Dropdown
-                                        style={{ maxWidth: "200px" }}
-                                        menu={{
-                                          items: [
-                                            {
-                                              key: 1,
-                                              label: (
-                                                <span
-                                                  style={{ fontSize: "1rem" }}
-                                                >
-                                                  Edit
-                                                </span>
-                                              ),
-                                              onClick: () =>
-                                                handleViewBookingDetail(
-                                                  "Edit Booking",
-                                                  "EditBooking",
-                                                  valueData.booking_id
-                                                ),
-
-                                              icon: (
-                                                <FaEdit
-                                                  style={{ fontSize: "1rem" }}
-                                                  className="iconButtonAction edit"
-                                                />
-                                              ),
-                                            },
-                                            profile?.access?.check_in &&{
-                                              key: 2,
-                                              label:
-                                                valueData.status ===
-                                                "booked" ? (
-                                                  <span
-                                                    style={{ fontSize: "1rem" }}
-                                                  >
-                                                    Check In
-                                                  </span>
-                                                ) : (
-                                                  <span
-                                                    style={{ fontSize: "1rem" }}
-                                                  >
-                                                    Check Out
-                                                  </span>
-                                                ),
-                                              onClick: () =>
-                                                valueData.status === "booked"
-                                                  ? handleViewBookingDetail(
-                                                      "Check In",
-                                                      "CheckIn",
-                                                      valueData.booking_id
-                                                    )
-                                                  : handleViewBookingDetail(
-                                                      "Check Out",
-                                                      "CheckOut",
-                                                      valueData.booking_id
-                                                    ),
-                                              icon: (
-                                                <MdVpnKey
-                                                  style={{ fontSize: "1rem" }}
-                                                  className="iconButtonAction success"
-                                                />
-                                              ),
-                                            },
-                                            profile?.access?.cancel_booking &&{
-                                              key: 3,
-                                              label: (
-                                                <span
-                                                  style={{ fontSize: "1rem" }}
-                                                >
-                                                  Cancel Room
-                                                </span>
-                                              ),
-                                              onClick: () =>
-                                                handleViewBookingDetail(
-                                                  "Cancel Room",
-                                                  "CancelRoom",
-                                                  valueData.booking_id
-                                                ),
-                                              icon: (
-                                                <MdCancel
-                                                  style={{ fontSize: "1rem" }}
-                                                  className="iconButtonAction remove"
-                                                />
-                                              ),
-                                            },
-                                          ],
-                                        }}
-                                        placement="bottomRight"
-                                        arrow
-                                      >
-                                        <div
-                                          className={`booking_data ${valueData.status.replace(
-                                            / /g,
-                                            "-"
-                                          )}`}
-                                          style={{
-                                            width: findWidth(
-                                              valueData.from,
-                                              valueData.to
-                                            ),
-                                            left: (index + 1) * 150,
-                                          }}
-                                          // onClick={() =>
-                                          //   selectedBooking(valueData)
-                                          // }
-                                        >
-                                          <div
-                                            className={`booking_person_detail d-flex align-items-center w-100`}
-                                            style={{ overflow: "hidden" }}
-                                          >
-                                            <div
-                                              className="userDetail d-flex align-items-center w-100"
-                                              style={{ maxWidth: "150px" }}
-                                            >
-                                              <FaUser />{" "}
-                                              <h6>{valueData.name}</h6>
-                                            </div>
-                                            <div className="roomDetail mx-4 d-flex justify-content-center align-items-center">
-                                              <FaDoorOpen />
-                                              {valueData.quantity}
-                                            </div>
-                                          </div>
-                                        </div>
-                                      </Dropdown>
-                                    )
-                                  )}
-                                </div>
-                              ) : (
-                                (() => {
-                                  const ov = getCellOverride(valueName.id, value);
-                                  const st = ov?.status || "available";
-                                  const bg =
-                                    st === "blocked"
-                                      ? "#fee2e2"
-                                      : st === "maintenance"
-                                      ? "#fef3c7"
-                                      : "#f0fdf4";
-                                  const fg =
-                                    st === "blocked"
-                                      ? "#991b1b"
-                                      : st === "maintenance"
-                                      ? "#92400e"
-                                      : "#15803d";
-                                  const displayPrice = ov?.daily_price || valueName.price;
-                                  return (
-                                    <div
-                                      className="w-100 h-100 d-flex flex-column align-items-center justify-content-center"
-                                      style={{
-                                        background: bg,
-                                        color: fg,
-                                        cursor: "pointer",
-                                        minHeight: 46,
-                                        fontSize: 11,
-                                        fontWeight: 600,
-                                        padding: "4px 2px",
-                                      }}
-                                      title="Click to update availability or daily price"
-                                      onClick={() => openAvailabilityModal(valueName, value)}
-                                    >
-                                      <span>
-                                        {st === "blocked"
-                                          ? "Blocked"
-                                          : st === "maintenance"
-                                          ? "Maint."
-                                          : "Open"}
-                                      </span>
-                                      {displayPrice ? (
-                                        <span style={{ fontSize: 10, opacity: 0.85 }}>
-                                          ₹{Number(displayPrice).toLocaleString("en-IN")}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  );
-                                })()
-                              )}
-                            </td>
-                          ))}
-                        </tr>
-                      </thead>
-                    </table>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <span style={{ fontSize: 12, color: "#64748b" }}>
+          Click or drag across dates on a room row to update daily rates, block dates, or mark maintenance.
+        </span>
+        <Button
+          size="small"
+          type="primary"
+          icon={<FaCalendarPlus size={11} />}
+          onClick={openBulkUpdate}
+          disabled={!rooms.length}
+          style={{ background: "#16284c", borderColor: "#16284c", fontWeight: 600 }}
+        >
+          Bulk Update Rates
+        </Button>
       </div>
-      {rooms?.length === 0 && (
+
+      {rooms.length > 0 ? (
+        <div className={`cnr-pms-wrap${dragState ? " is-dragging" : ""}`}>
+          <table
+            className="cnr-pms-table"
+            style={{ width: ROOM_COL_W + gridWidth, minWidth: "100%" }}
+          >
+            <thead>
+              <tr>
+                <th
+                  className="cnr-pms-corner"
+                  style={{ width: ROOM_COL_W, minWidth: ROOM_COL_W }}
+                >
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <MdBedroomParent size={14} color="#13478a" />
+                    Rooms &amp; Rates
+                  </span>
+                </th>
+                {calenderList.map((dateStr) => {
+                  const d = dayjs(dateStr);
+                  const dow = d.day();
+                  const isWeekend = dow === 0 || dow === 5 || dow === 6;
+                  const isToday = dateStr === todayStr;
+                  return (
+                    <th
+                      key={dateStr}
+                      className={`cnr-pms-day-th${isToday ? " is-today" : isWeekend ? " is-weekend" : ""}`}
+                      style={{ width: DAY_COL_W, minWidth: DAY_COL_W }}
+                    >
+                      <div
+                        style={{
+                          fontSize: 10,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.04em",
+                          color: isToday ? "#13478a" : isWeekend ? "#92400e" : "#64748b",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {isToday ? "Today" : d.format("ddd")}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: isToday ? "#13478a" : "#16284c",
+                          fontWeight: 700,
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        {d.format("DD MMM")}
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {rooms.map((room) => {
+                const roomBookings = [
+                  ...(bookingsByRoom.get(String(room.id)) || []),
+                  ...((bookingsByRoom.get(String(room.room_villa_name)) || []).filter(
+                    (b) => !b.room_id
+                  )),
+                ];
+                const { laneCount, bars } = buildRoomLanes(roomBookings, calenderList);
+                const lanesHeight = laneCount > 0 ? laneCount * LANE_H + 6 : 0;
+                const unitCount = Array.isArray(room.rooms) ? room.rooms.length : 0;
+
+                return (
+                  <tr key={room.id}>
+                    <td
+                      className="cnr-pms-room-td"
+                      style={{ width: ROOM_COL_W, minWidth: ROOM_COL_W }}
+                    >
+                      <div
+                        title={room.room_villa_name}
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          color: "#16284c",
+                          lineHeight: 1.25,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                        }}
+                      >
+                        {room.room_villa_name}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: "#64748b", marginTop: 3 }}>
+                        {room.price
+                          ? `Base ₹${Number(room.price).toLocaleString("en-IN")}`
+                          : "No base rate"}
+                        {unitCount > 0 ? ` · ${unitCount} ${unitCount === 1 ? "unit" : "units"}` : ""}
+                      </div>
+                    </td>
+                    <td colSpan={calenderList.length} className="cnr-pms-grid-td">
+                      <div className="cnr-pms-track" style={{ width: gridWidth }}>
+                        {laneCount > 0 && (
+                          <div
+                            className="cnr-pms-lanes-bg"
+                            style={{ height: lanesHeight, width: gridWidth }}
+                          >
+                            {calenderList.map((dateStr) => {
+                              const dow = dayjs(dateStr).day();
+                              const isWeekend = dow === 0 || dow === 5 || dow === 6;
+                              const isToday = dateStr === todayStr;
+                              return (
+                                <div
+                                  key={dateStr}
+                                  className={`cnr-pms-lane-cell${
+                                    isToday ? " is-today" : isWeekend ? " is-weekend" : ""
+                                  }`}
+                                  style={{ width: DAY_COL_W }}
+                                />
+                              );
+                            })}
+
+                            {bars.map((bar, idx) => {
+                              const menuItems = [
+                                {
+                                  key: "edit",
+                                  label: <span style={{ fontSize: 13 }}>Edit Booking</span>,
+                                  icon: <FaEdit style={{ color: "#d97706" }} />,
+                                  onClick: () =>
+                                    handleViewBookingDetail(
+                                      "Edit Booking",
+                                      "EditBooking",
+                                      bar.booking_id
+                                    ),
+                                },
+                                profile?.access?.check_in && {
+                                  key: "status",
+                                  label: (
+                                    <span style={{ fontSize: 13 }}>
+                                      {bar.status === "booked" ? "Check In" : "Check Out"}
+                                    </span>
+                                  ),
+                                  icon: <MdVpnKey style={{ color: "#15803d" }} />,
+                                  onClick: () =>
+                                    handleViewBookingDetail(
+                                      bar.status === "booked" ? "Check In" : "Check Out",
+                                      bar.status === "booked" ? "CheckIn" : "CheckOut",
+                                      bar.booking_id
+                                    ),
+                                },
+                                profile?.access?.cancel_booking && {
+                                  key: "cancel",
+                                  label: <span style={{ fontSize: 13 }}>Cancel Room</span>,
+                                  icon: <MdCancel style={{ color: "#dc2626" }} />,
+                                  onClick: () =>
+                                    handleViewBookingDetail(
+                                      "Cancel Room",
+                                      "CancelRoom",
+                                      bar.booking_id
+                                    ),
+                                },
+                              ].filter(Boolean);
+
+                              const leftPx = bar.startIdx * DAY_COL_W + (bar.clippedLeft ? 0 : 4);
+                              const widthPx =
+                                bar.span * DAY_COL_W -
+                                (bar.clippedLeft ? 0 : 4) -
+                                (bar.clippedRight ? 0 : 4);
+
+                              return (
+                                <Dropdown
+                                  key={`${bar.booking_id}-${bar.room_no || idx}`}
+                                  trigger={["click"]}
+                                  menu={{ items: menuItems }}
+                                  placement="bottomLeft"
+                                  arrow
+                                >
+                                  <div
+                                    className={`cnr-pms-bar ${barStatusClass(bar.status)}`}
+                                    title={`${bar.name || "Guest"} · ${bar.booking_id} · ${bar.totalNights} ${
+                                      bar.totalNights === 1 ? "night" : "nights"
+                                    } · ${bar.quantity || 1} room(s)`}
+                                    style={{
+                                      left: leftPx,
+                                      width: Math.max(48, widthPx),
+                                      top: 4 + bar.laneIdx * LANE_H,
+                                      borderRadius: `${bar.clippedLeft ? 0 : 5}px ${
+                                        bar.clippedRight ? 0 : 5
+                                      }px ${bar.clippedRight ? 0 : 5}px ${
+                                        bar.clippedLeft ? 0 : 5
+                                      }px`,
+                                    }}
+                                  >
+                                    <FaUser size={10} style={{ flexShrink: 0, opacity: 0.9 }} />
+                                    <span
+                                      style={{
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                      }}
+                                    >
+                                      {bar.name || "Guest"}
+                                    </span>
+                                    <span style={{ opacity: 0.85, fontSize: 10.5, flexShrink: 0 }}>
+                                      · {bar.totalNights}n
+                                    </span>
+                                    {Number(bar.quantity) > 1 && (
+                                      <span
+                                        className="d-inline-flex align-items-center gap-1"
+                                        style={{ opacity: 0.9, fontSize: 10.5, flexShrink: 0 }}
+                                      >
+                                        <FaDoorOpen size={10} />
+                                        {bar.quantity}
+                                      </span>
+                                    )}
+                                  </div>
+                                </Dropdown>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <div className="cnr-pms-rates-row">
+                          {calenderList.map((dateStr) => {
+                            const dow = dayjs(dateStr).day();
+                            const isWeekend = dow === 0 || dow === 5 || dow === 6;
+                            const isToday = dateStr === todayStr;
+                            const ov = overrideMap.get(`${room.id}::${dateStr}`);
+                            const st = ov?.status || "available";
+                            const hasOverridePrice =
+                              ov?.daily_price !== null &&
+                              ov?.daily_price !== undefined &&
+                              Number(ov.daily_price) > 0;
+                            const displayPrice = hasOverridePrice ? ov.daily_price : room.price;
+                            const selected = isDateInDrag(room.id, dateStr);
+
+                            return (
+                              <div
+                                key={dateStr}
+                                className={`cnr-pms-rate-cell${
+                                  st === "blocked"
+                                    ? " is-blocked"
+                                    : st === "maintenance"
+                                    ? " is-maintenance"
+                                    : isToday
+                                    ? " is-today"
+                                    : isWeekend
+                                    ? " is-weekend"
+                                    : ""
+                                }${selected ? " is-selected" : ""}`}
+                                style={{ width: DAY_COL_W }}
+                                title={
+                                  ov?.note
+                                    ? `${st.toUpperCase()} — ${ov.note}`
+                                    : "Click or drag to update rate / availability"
+                                }
+                                onMouseDown={(e) => {
+                                  if (e.button !== 0) return;
+                                  e.preventDefault();
+                                  setDragState({
+                                    room,
+                                    startDate: dateStr,
+                                    endDate: dateStr,
+                                  });
+                                }}
+                                onMouseEnter={() => {
+                                  if (dragState && dragState.room.id === room.id) {
+                                    setDragState((prev) =>
+                                      prev ? { ...prev, endDate: dateStr } : null
+                                    );
+                                  }
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: 600,
+                                    color:
+                                      st === "blocked"
+                                        ? "#991b1b"
+                                        : st === "maintenance"
+                                        ? "#92400e"
+                                        : "#15803d",
+                                    lineHeight: 1.1,
+                                  }}
+                                >
+                                  {st === "blocked"
+                                    ? "Blocked"
+                                    : st === "maintenance"
+                                    ? "Maint."
+                                    : "Open"}
+                                </span>
+                                {displayPrice ? (
+                                  <span
+                                    style={{
+                                      fontSize: 10.5,
+                                      fontWeight: hasOverridePrice ? 700 : 500,
+                                      color:
+                                        st === "blocked" || st === "maintenance"
+                                          ? "inherit"
+                                          : hasOverridePrice
+                                          ? "#13478a"
+                                          : "#475569",
+                                      marginTop: 1,
+                                    }}
+                                  >
+                                    ₹{Number(displayPrice).toLocaleString("en-IN")}
+                                  </span>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
         <NotFoundComman
           title="No Room Found !"
           description=""
@@ -447,88 +555,14 @@ export default function BookingList({
         />
       )}
 
-      <Modal
+      <AvailabilityBulkModal
         open={availModalOpen}
-        title={`Update Availability — ${availForm.room_name}`}
-        onCancel={() => setAvailModalOpen(false)}
-        onOk={handleSaveAvailability}
-        confirmLoading={availSaving}
-        okText="Save Availability"
-        okButtonProps={{ style: { background: "#16284c", borderColor: "#16284c" } }}
-      >
-        <div className="d-flex flex-column gap-3 py-2">
-          <div className="row g-2">
-            <div className="col-6">
-              <label className="form-label mb-1" style={{ fontSize: 12, fontWeight: 600 }}>From Date</label>
-              <Input
-                type="date"
-                value={availForm.from}
-                onChange={(e) => setAvailForm({ ...availForm, from: e.target.value })}
-              />
-            </div>
-            <div className="col-6">
-              <label className="form-label mb-1" style={{ fontSize: 12, fontWeight: 600 }}>To Date</label>
-              <Input
-                type="date"
-                value={availForm.to}
-                onChange={(e) => setAvailForm({ ...availForm, to: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="row g-2">
-            <div className="col-6">
-              <label className="form-label mb-1" style={{ fontSize: 12, fontWeight: 600 }}>Status</label>
-              <Select
-                value={availForm.status}
-                onChange={(val) => setAvailForm({ ...availForm, status: val })}
-                style={{ width: "100%" }}
-                options={[
-                  { label: "Available", value: "available" },
-                  { label: "Blocked", value: "blocked" },
-                  { label: "Maintenance", value: "maintenance" },
-                ]}
-              />
-            </div>
-            <div className="col-6">
-              <label className="form-label mb-1" style={{ fontSize: 12, fontWeight: 600 }}>Room Unit (Optional)</label>
-              <Select
-                value={availForm.room_no}
-                onChange={(val) => setAvailForm({ ...availForm, room_no: val })}
-                style={{ width: "100%" }}
-                options={[
-                  { label: "All Units (Listing)", value: "" },
-                  ...(availForm.units || []).map((u) => ({
-                    label: `Unit ${u.room_no}`,
-                    value: u.room_no,
-                  })),
-                ]}
-              />
-            </div>
-          </div>
-
-          <div className="row g-2">
-            <div className="col-6">
-              <label className="form-label mb-1" style={{ fontSize: 12, fontWeight: 600 }}>Daily Price Override (₹)</label>
-              <Input
-                type="number"
-                min={0}
-                placeholder="Leave blank for rule price"
-                value={availForm.daily_price}
-                onChange={(e) => setAvailForm({ ...availForm, daily_price: e.target.value })}
-              />
-            </div>
-            <div className="col-6">
-              <label className="form-label mb-1" style={{ fontSize: 12, fontWeight: 600 }}>Note</label>
-              <Input
-                placeholder="e.g., AC servicing"
-                value={availForm.note}
-                onChange={(e) => setAvailForm({ ...availForm, note: e.target.value })}
-              />
-            </div>
-          </div>
-        </div>
-      </Modal>
+        onClose={() => setAvailModalOpen(false)}
+        rooms={rooms}
+        initial={availInitial}
+        accessToken={access_token}
+        onSaved={fetchData}
+      />
     </Spin>
   );
 }

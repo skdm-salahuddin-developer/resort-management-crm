@@ -42,6 +42,7 @@ const ROUTE_TITLES = {
   "/accounts": "Accounts",
   "/branches": "Branches",
   "/accounts-list": "Accounts List",
+  "/settlements": "Settlements & Invoices",
   "/locations": "Locations",
   "/enquiries": "Enquiries",
   "/accounts-features": "Accounts Features",
@@ -60,8 +61,10 @@ const LayoutProvider = ({ children, title }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const divRef = useRef();
-  const [isAdminAccess, setIsAdminAccess] = useState(false);
   const { access_account } = getAccessProfile();
+  const [isAdminAccess, setIsAdminAccess] = useState(() =>
+    Boolean(access_account)
+  );
 
   const location = useLocation();
   const resolvedTitle = useMemo(() => {
@@ -139,7 +142,9 @@ const LayoutProvider = ({ children, title }) => {
         }
 
         if (access) {
-          setIsAdminAccess(access);
+          setIsAdminAccess(true);
+        } else {
+          setIsAdminAccess(Boolean(sessionStorage.getItem("access_account")));
         }
       } catch (error) {
         console.error("Failed to decode access_profile:", error);

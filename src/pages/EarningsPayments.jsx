@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Button,
   DatePicker,
-  Descriptions,
-  Drawer,
   Empty,
   Input,
   Select,
@@ -12,10 +10,12 @@ import {
   Tag,
   message,
 } from "antd";
-import { FaDownload, FaEye, FaPrint, FaSyncAlt } from "react-icons/fa";
+import { FaDownload, FaFileInvoice, FaSyncAlt } from "react-icons/fa";
 import moment from "moment";
 import { get } from "../services/ApiRouting";
 import { getProfile, getToken } from "../services/Authentication";
+import BookingInvoiceModal from "../components/Common/BookingInvoiceModal";
+import ContactIcons from "../components/Common/ContactIcons";
 
 const { RangePicker } = DatePicker;
 
@@ -26,10 +26,22 @@ const formatINR = (val) => {
 
 const statusTagColor = (st) => {
   const s = String(st || "").toLowerCase();
-  if (["paid", "completed", "settled", "success"].includes(s)) return "green";
+  if (["paid", "completed", "released", "settled", "success"].includes(s)) return "green";
+  if (s === "commission_due") return "volcano";
   if (["pending", "initiated", "processing"].includes(s)) return "gold";
   if (["cancelled", "failed", "refunded"].includes(s)) return "red";
   return "default";
+};
+
+const payoutStatusMeta = (st) => {
+  const s = String(st || "").toLowerCase();
+  if (["released", "completed", "paid"].includes(s)) {
+    return { color: "green", label: "Released" };
+  }
+  if (s === "settled") return { color: "green", label: "Comm. Settled" };
+  if (s === "commission_due") return { color: "volcano", label: "Comm. Due" };
+  if (s === "cancelled") return { color: "red", label: "Cancelled" };
+  return { color: "gold", label: "Pending Transfer" };
 };
 
 export default function EarningsPayments() {
@@ -40,7 +52,6 @@ export default function EarningsPayments() {
   const [exporting, setExporting] = useState(false);
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [accountInfo, setAccountInfo] = useState(null);
 
   const [searchText, setSearchText] = useState("");
   const [dateRange, setDateRange] = useState(null);
@@ -65,7 +76,6 @@ export default function EarningsPayments() {
       });
       setRows(Array.isArray(resp?.data) ? resp.data : []);
       setSummary(resp?.summary || null);
-      setAccountInfo(resp?.account || null);
     } catch (err) {
       console.error(err);
       message.error("Could not load payment records");
@@ -114,158 +124,115 @@ export default function EarningsPayments() {
     }
   };
 
-  const handlePrintInvoice = (tx) => {
-    const win = window.open("", "_blank", "width=760,height=640");
-    if (!win) {
-      message.warning("Please allow popups to download/print invoice");
-      return;
-    }
-    const vendorName = accountInfo?.account_name || "Check-N-Rest Partner";
-    const commText =
-      tx.platform_commission !== null ? formatINR(tx.platform_commission) : "Not configured";
-    const payableText =
-      tx.vendor_payable !== null ? formatINR(tx.vendor_payable) : "Not configured";
-
-    win.document.write(`
-      <!doctype html>
-      <html>
-        <head>
-          <title>Invoice ${tx.invoice_no || tx.booking_id}</title>
-          <style>
-            body { font-family: Arial, sans-serif; color: #16284c; margin: 32px; }
-            .head { display: flex; justify-content: space-between; border-bottom: 2px solid #16284c; padding-bottom: 12px; margin-bottom: 20px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-            th, td { border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; font-size: 13px; }
-            th { background: #f8fafc; }
-            .right { text-align: right; }
-            .note { margin-top: 18px; font-size: 12px; color: #64748b; }
-          </style>
-        </head>
-        <body>
-          <div class="head">
-            <div>
-              <h2 style="margin:0;">Check-N-Rest Booking Statement</h2>
-              <div style="font-size:13px;color:#475569;margin-top:4px;">${vendorName}</div>
-            </div>
-            <div style="text-align:right;font-size:13px;">
-              <div><strong>Invoice:</strong> ${tx.invoice_no || "—"}</div>
-              <div><strong>Booking ID:</strong> ${tx.booking_id}</div>
-              <div><strong>Date:</strong> ${tx.created_at ? moment(tx.created_at).format("DD MMM YYYY") : "—"}</div>
-            </div>
-          </div>
-          <div style="font-size:13px;line-height:1.6;">
-            <div><strong>Guest:</strong> ${tx.guest_name}</div>
-            <div><strong>Property:</strong> ${tx.property_name}</div>
-            <div><strong>Stay Dates:</strong> ${tx.check_in || "—"} to ${tx.check_out || "—"}</div>
-            <div><strong>Payment Gateway / Mode:</strong> ${tx.payment_gateway}</div>
-            <div><strong>Transaction ID:</strong> ${tx.transaction_id}</div>
-          </div>
-          <table>
-            <thead>
-              <tr><th>Description</th><th class="right">Amount (INR)</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Customer Payment Amount</td><td class="right">${formatINR(tx.customer_amount)}</td></tr>
-              <tr><td>Applicable Taxes &amp; Charges</td><td class="right">${formatINR(tx.tax_amount)}</td></tr>
-              <tr><td>Platform Commission</td><td class="right">${commText}</td></tr>
-              <tr><td><strong>Net Payout (After Commission)</strong></td><td class="right"><strong>${payableText}</strong></td></tr>
-            </tbody>
-          </table>
-          <div class="note">
-            Transaction Status: ${tx.transaction_status} &nbsp;|&nbsp; Payout Status: ${tx.payout_status}${tx.payout_date ? ` &nbsp;|&nbsp; Payout Date: ${tx.payout_date}` : ""}
-          </div>
-        </body>
-      </html>
-    `);
-    win.document.close();
-    win.focus();
-    win.print();
-  };
-
   const columns = [
     {
-      title: "Booking ID",
+      title: "Invoice / Booking",
       key: "booking_id",
+      width: "31%",
       render: (_, tx) => (
-        <div>
-          <div style={{ fontWeight: 700, color: "#16284c", fontSize: 13 }}>{tx.booking_id}</div>
-          <div style={{ fontSize: 11, color: "#64748b" }}>{tx.guest_name} • {tx.property_name}</div>
+        <div style={{ lineHeight: 1.35 }}>
+          <div style={{ fontWeight: 700, color: "#16284c", fontSize: 12 }}>
+            {tx.invoice_no || tx.booking_id}
+          </div>
+          <div className="d-flex align-items-center flex-wrap gap-1" style={{ fontSize: 11, color: "#475569" }}>
+            <span>{tx.booking_id} · {tx.guest_name}</span>
+            <ContactIcons phone={tx.guest_phone} email={tx.guest_email} />
+          </div>
+          {tx.package_details && (
+            <div style={{ fontSize: 10.5, color: "#13478a", fontWeight: 600 }}>
+              {tx.package_details}
+            </div>
+          )}
+          {tx.created_at && (
+            <div style={{ fontSize: 10, color: "#94a3b8" }}>
+              {moment(tx.created_at).format("DD MMM YY, h:mm A")}
+            </div>
+          )}
         </div>
       ),
     },
     {
-      title: "Guest Paid",
+      title: "Gross Paid",
       key: "customer_amount",
+      align: "right",
+      width: "15%",
       render: (_, tx) => (
-        <span style={{ fontWeight: 700, color: "#16284c" }}>{formatINR(tx.customer_amount)}</span>
+        <div style={{ lineHeight: 1.25 }}>
+          <strong style={{ color: "#16284c", fontSize: 12 }}>
+            {formatINR(tx.customer_amount)}
+          </strong>
+          <div style={{ fontSize: 10.5, color: "#64748b" }}>
+            {tx.payment_gateway || "—"} · GST {formatINR(tx.tax_amount)}
+          </div>
+        </div>
       ),
     },
     {
-      title: "Commission",
+      title: "Comm.",
       key: "platform_commission",
+      align: "right",
+      width: "13%",
       render: (_, tx) =>
         tx.platform_commission !== null ? (
-          <span>
-            {formatINR(tx.platform_commission)}
-            {tx.commission_percent !== null && (
-              <span style={{ fontSize: 11, color: "#64748b", marginLeft: 4 }}>
-                ({tx.commission_percent}%)
-              </span>
-            )}
-          </span>
+          <div style={{ lineHeight: 1.25 }}>
+            <span style={{ fontWeight: 600, color: "#13478a", fontSize: 12 }}>
+              {formatINR(tx.platform_commission)}
+            </span>
+            <div style={{ fontSize: 10, color: "#64748b" }}>
+              {Number(tx.commission_percent ?? 15)}%
+            </div>
+          </div>
         ) : (
           <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>
         ),
-    },
-    {
-      title: "Taxes",
-      key: "tax_amount",
-      render: (_, tx) => formatINR(tx.tax_amount),
     },
     {
       title: "Net Payout",
       key: "vendor_payable",
+      align: "right",
+      width: "14%",
       render: (_, tx) =>
-        tx.vendor_payable !== null ? (
-          <strong style={{ color: "#15803d" }}>{formatINR(tx.vendor_payable)}</strong>
+        tx.is_pay_at_hotel ? (
+          <div style={{ lineHeight: 1.25 }}>
+            <strong style={{ color: "#b91c1c", fontSize: 11.5 }}>
+              Due: {formatINR(tx.commission_due)}
+            </strong>
+            <div style={{ fontSize: 10, color: "#64748b" }}>Pay at hotel</div>
+          </div>
+        ) : tx.vendor_payable !== null ? (
+          <strong style={{ color: "#15803d", fontSize: 12 }}>
+            {formatINR(tx.vendor_payable)}
+          </strong>
         ) : (
           <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>
         ),
     },
     {
-      title: "Gateway",
-      dataIndex: "payment_gateway",
-      key: "payment_gateway",
-      render: (val) => <span style={{ fontSize: 12.5 }}>{val || "—"}</span>,
-    },
-    {
-      title: "Payment",
-      key: "transaction_status",
-      render: (_, tx) => (
-        <Tag color={statusTagColor(tx.transaction_status)} style={{ margin: 0, textTransform: "capitalize" }}>
-          {tx.transaction_status}
-        </Tag>
-      ),
-    },
-    {
-      title: "Transfer Status",
+      title: "Status",
       key: "payout_status",
+      width: "19%",
       render: (_, tx) => {
-        const ps = String(tx.payout_status || "").toLowerCase();
-        const label =
-          ["completed", "paid", "settled"].includes(ps)
-            ? "Transferred"
-            : ps === "cancelled"
-            ? "Cancelled"
-            : "Pending Transfer";
+        const meta = payoutStatusMeta(tx.payout_status);
+        const hasRealUtr =
+          tx.references_id && String(tx.references_id) !== String(tx.booking_id);
         return (
-          <div>
-            <Tag color={statusTagColor(ps)} style={{ margin: 0 }}>
-              {label}
-            </Tag>
-            {tx.payout_date && (
-              <div style={{ fontSize: 10.5, color: "#64748b", marginTop: 2 }}>
-                {moment(tx.payout_date).format("DD MMM YYYY")}
+          <div style={{ lineHeight: 1.3 }}>
+            <div className="d-flex flex-wrap align-items-center gap-1">
+              <Tag
+                color={statusTagColor(tx.transaction_status)}
+                style={{ margin: 0, textTransform: "capitalize", fontWeight: 600, fontSize: 10 }}
+              >
+                {tx.transaction_status}
+              </Tag>
+              <Tag color={meta.color} style={{ margin: 0, fontWeight: 600, fontSize: 10 }}>
+                {meta.label}
+              </Tag>
+            </div>
+            {(tx.payout_date || hasRealUtr) && (
+              <div style={{ fontSize: 10, color: "#64748b", marginTop: 2 }}>
+                {tx.payout_date ? moment(tx.payout_date).format("DD MMM YY") : ""}
+                {tx.payout_date && hasRealUtr ? " · " : ""}
+                {hasRealUtr ? `UTR: ${tx.references_id}` : ""}
               </div>
             )}
           </div>
@@ -275,67 +242,79 @@ export default function EarningsPayments() {
     {
       title: "Invoice",
       key: "actions",
-      width: 110,
+      align: "right",
+      width: "9%",
       render: (_, tx) => (
-        <div className="d-flex align-items-center gap-1">
-          <Button size="small" icon={<FaEye size={11} />} onClick={() => setSelectedTx(tx)} title="View details" />
-          <Button size="small" icon={<FaPrint size={11} />} onClick={() => handlePrintInvoice(tx)} title="Print invoice" />
-        </div>
+        <Button
+          size="small"
+          icon={<FaFileInvoice size={11} />}
+          onClick={() => setSelectedTx(tx)}
+        >
+          View
+        </Button>
       ),
+    },
+  ];
+
+  const kpis = [
+    {
+      label: "Guest Payments",
+      value: formatINR(summary?.gross_collected ?? 0),
+      color: "#16284c",
+    },
+    {
+      label: `Commission${summary?.commission_percent ? ` (${summary.commission_percent}%)` : ""}`,
+      value:
+        summary?.total_commission !== null && summary?.total_commission !== undefined
+          ? formatINR(summary.total_commission)
+          : "—",
+      color: "#13478a",
+    },
+    {
+      label: "Pending Transfer",
+      value:
+        summary?.pending_payout !== null && summary?.pending_payout !== undefined
+          ? formatINR(summary.pending_payout)
+          : "—",
+      color: "#b45309",
+    },
+    {
+      label: "Transferred",
+      value:
+        summary?.completed_payout !== null && summary?.completed_payout !== undefined
+          ? formatINR(summary.completed_payout)
+          : "—",
+      color: "#15803d",
+    },
+    {
+      label: "Comm. Due (Pay at Hotel)",
+      value: formatINR(summary?.commission_due ?? 0),
+      color: "#b91c1c",
     },
   ];
 
   return (
     <div className="cnr-page">
-      {/* Summary from actual booking & payment records (settlement handled by SuperAdmin) */}
       <div className="row g-2 mb-3">
-        <div className="col-6 col-md-3">
-          <div className="cnr-kpi-card">
-            <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>Guest Payments</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#16284c", marginTop: 2 }}>
-              {formatINR(summary?.gross_collected ?? 0)}
+        {kpis.map((k) => (
+          <div className="col-6 col-md-4 col-lg" key={k.label}>
+            <div className="cnr-kpi-card">
+              <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>
+                {k.label}
+              </div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: k.color, marginTop: 2 }}>
+                {k.value}
+              </div>
             </div>
           </div>
-        </div>
-        <div className="col-6 col-md-3">
-          <div className="cnr-kpi-card">
-            <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>
-              Commission{summary?.commission_percent ? ` (${summary.commission_percent}%)` : ""}
-            </div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#16284c", marginTop: 2 }}>
-              {summary?.total_commission !== null && summary?.total_commission !== undefined
-                ? formatINR(summary.total_commission)
-                : "—"}
-            </div>
-          </div>
-        </div>
-        <div className="col-6 col-md-3">
-          <div className="cnr-kpi-card">
-            <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>Pending Transfer</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#b45309", marginTop: 2 }}>
-              {summary?.pending_payout !== null && summary?.pending_payout !== undefined
-                ? formatINR(summary.pending_payout)
-                : "—"}
-            </div>
-          </div>
-        </div>
-        <div className="col-6 col-md-3">
-          <div className="cnr-kpi-card">
-            <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>Transferred</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: "#15803d", marginTop: 2 }}>
-              {summary?.completed_payout !== null && summary?.completed_payout !== undefined
-                ? formatINR(summary.completed_payout)
-                : "—"}
-            </div>
-          </div>
-        </div>
+        ))}
       </div>
 
       {/* Filters Toolbar */}
       <div className="cnr-toolbar mb-3">
         <div className="d-flex flex-wrap align-items-center gap-2">
           <Input
-            placeholder="Search Booking ID, Transaction ID..."
+            placeholder="Search Invoice, Booking ID..."
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             allowClear
@@ -362,12 +341,13 @@ export default function EarningsPayments() {
           <Select
             value={payoutStatus}
             onChange={setPayoutStatus}
-            style={{ width: 145 }}
+            style={{ width: 185 }}
             options={[
               { label: "All Payouts", value: "all" },
               { label: "Pending Transfer", value: "pending" },
-              { label: "Transferred", value: "completed" },
-              { label: "Settled", value: "settled" },
+              { label: "Comm. Due (Pay at Hotel)", value: "commission_due" },
+              { label: "Released", value: "released" },
+              { label: "Comm. Settled", value: "settled" },
               { label: "Cancelled", value: "cancelled" },
             ]}
           />
@@ -396,74 +376,21 @@ export default function EarningsPayments() {
           <div className="cnr-table-card">
             <Table
               rowKey={(r) => `${r.booking_row_id}-${r.id}`}
+              size="small"
               columns={columns}
               dataSource={rows}
-              pagination={{ pageSize: 1, showSizeChanger: false, hideOnSinglePage: true }}
-              scroll={{ x: "max-content" }}
+              pagination={{ pageSize: 10, showSizeChanger: false, hideOnSinglePage: true }}
+              scroll={{ x: 760 }}
             />
           </div>
         )}
       </Spin>
 
-      <Drawer
+      <BookingInvoiceModal
         open={Boolean(selectedTx)}
-        title={selectedTx ? `Payment Details — ${selectedTx.booking_id}` : "Payment Details"}
-        width={480}
+        record={selectedTx}
         onClose={() => setSelectedTx(null)}
-        extra={
-          selectedTx && (
-            <Button size="small" icon={<FaPrint size={11} />} onClick={() => handlePrintInvoice(selectedTx)}>
-              Print Invoice
-            </Button>
-          )
-        }
-      >
-        {selectedTx && (
-          <Descriptions column={1} bordered size="small">
-            <Descriptions.Item label="Booking ID">{selectedTx.booking_id}</Descriptions.Item>
-            <Descriptions.Item label="Invoice No.">{selectedTx.invoice_no || "—"}</Descriptions.Item>
-            <Descriptions.Item label="Transaction ID">{selectedTx.transaction_id}</Descriptions.Item>
-            <Descriptions.Item label="Guest">{selectedTx.guest_name}</Descriptions.Item>
-            <Descriptions.Item label="Email">{selectedTx.guest_email}</Descriptions.Item>
-            <Descriptions.Item label="Property">{selectedTx.property_name}</Descriptions.Item>
-            <Descriptions.Item label="Stay Dates">
-              {selectedTx.check_in || "—"} to {selectedTx.check_out || "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Room Subtotal">{formatINR(selectedTx.room_subtotal)}</Descriptions.Item>
-            <Descriptions.Item label="Add-ons Subtotal">{formatINR(selectedTx.addons_subtotal)}</Descriptions.Item>
-            <Descriptions.Item label="Discount">{formatINR(selectedTx.discount_amount)}</Descriptions.Item>
-            <Descriptions.Item label="Customer Payment">{formatINR(selectedTx.customer_amount)}</Descriptions.Item>
-            <Descriptions.Item label="Applicable Taxes & Charges">
-              {formatINR(selectedTx.tax_amount)}
-            </Descriptions.Item>
-            <Descriptions.Item label="Platform Commission">
-              {selectedTx.platform_commission !== null
-                ? `${formatINR(selectedTx.platform_commission)}${selectedTx.commission_percent ? ` (${selectedTx.commission_percent}%)` : ""}`
-                : "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Net Payout (After Commission)">
-              {selectedTx.vendor_payable !== null ? formatINR(selectedTx.vendor_payable) : "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Payment Gateway">{selectedTx.payment_gateway}</Descriptions.Item>
-            <Descriptions.Item label="Transaction Status">
-              <Tag color={statusTagColor(selectedTx.transaction_status)} style={{ margin: 0, textTransform: "capitalize" }}>
-                {selectedTx.transaction_status}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="Payout Status">
-              <Tag color={statusTagColor(selectedTx.payout_status)} style={{ margin: 0, textTransform: "capitalize" }}>
-                {selectedTx.payout_status}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="Payout Date">
-              {selectedTx.payout_date ? moment(selectedTx.payout_date).format("DD MMM YYYY") : "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Recorded On">
-              {selectedTx.created_at ? moment(selectedTx.created_at).format("DD MMM YYYY, hh:mm A") : "—"}
-            </Descriptions.Item>
-          </Descriptions>
-        )}
-      </Drawer>
+      />
     </div>
   );
 }

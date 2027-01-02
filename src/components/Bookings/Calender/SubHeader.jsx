@@ -1,78 +1,65 @@
-import React from "react";
-import {
-  Col,
-  DatePicker,
-  Row,
-  Segmented,
-  Select,
-  Input,
-  Space,
-  Badge,
-  Button,
-} from "antd";
-import { FiSearch } from "react-icons/fi";
-import { IoGridSharp } from "react-icons/io5";
-import { PiListFill } from "react-icons/pi";
+import React, { useMemo } from "react";
+import { Badge } from "antd";
 import dayjs from "dayjs";
-import { FiRefreshCcw } from "react-icons/fi";
 
-const { RangePicker } = DatePicker;
+export default function SubHeader({ bookings = [] }) {
+  const todayStr = useMemo(() => dayjs().format("YYYY-MM-DD"), []);
 
-export default function SubHeader({
-  dateRange,
-  setDateRange,
-  searchText,
-  setSearchText,
-  fetchData
-}) {
+  const todayStats = useMemo(() => {
+    let arrivals = 0;
+    let inHouse = 0;
+    let departures = 0;
+    const seenArr = new Set();
+    const seenIn = new Set();
+    const seenDep = new Set();
+
+    for (const b of bookings || []) {
+      const st = String(b.status || "").toLowerCase();
+      if (st === "cancel") continue;
+      const key = `${b.booking_id}-${b.room_no || b.room_id || ""}`;
+      const ci = b.from ? dayjs(b.from).format("YYYY-MM-DD") : "";
+      const co = b.to ? dayjs(b.to).format("YYYY-MM-DD") : "";
+
+      if (ci === todayStr && st === "booked" && !seenArr.has(key)) {
+        seenArr.add(key);
+        arrivals += 1;
+      }
+      if ((st === "check in" || st === "check-in") && !seenIn.has(key)) {
+        seenIn.add(key);
+        inHouse += 1;
+      }
+      if (co === todayStr && st !== "check out" && st !== "check-out" && !seenDep.has(key)) {
+        seenDep.add(key);
+        departures += 1;
+      }
+    }
+    return { arrivals, inHouse, departures };
+  }, [bookings, todayStr]);
+
   return (
-    <>
-      <div className="d-flex align-items-center  w-100">
-        <div className="d-flex">
-          <RangePicker
-            allowClear={false}
-            defaultValue={[
-              dayjs(dateRange[0], "YYYY-MM-DD"),
-              dayjs(dateRange[1], "YYYY-MM-DD"),
-            ]}
-            className="formInput"
-            style={{ width: "100%" }}
-            onChange={(value) => setDateRange(value)}
-            format="DD MMM YYYY"
-          />
-
-          <Input
-            placeholder="Room Name"
-            className="formInput mx-3"
-            prefix={<FiSearch />}
-            value={searchText}
-            style={{ width: "100%" }}
-            onInput={(e) => setSearchText(e.target.value)}
-          />
-        </div>
-
-        <Button className="addButtons" icon={<FiRefreshCcw />} onClick={fetchData}>Refresh data</Button>
-
-        <div className="grid">
-          {/* <Segmented
-            style={{ padding: 7, background: "#808080", color: "#fff" }}
-            options={[
-              { label: "List", value: "list", icon: <PiListFill /> },
-              { label: "Grid", value: "grid", icon: <IoGridSharp /> },
-            ]}
-          /> */}
-        </div>
+    <div className="cnr-bk-legend-bar">
+      <div className="d-flex flex-wrap align-items-center gap-3">
+        <Badge color="#22c55e" text={<span className="cnr-bk-legend-txt">Free</span>} />
+        <Badge color="#0891b2" text={<span className="cnr-bk-legend-txt">Reserved</span>} />
+        <Badge color="#15803d" text={<span className="cnr-bk-legend-txt">Occupied</span>} />
+        <Badge color="#ef4444" text={<span className="cnr-bk-legend-txt">Stop Sell</span>} />
+        <Badge color="#f59e0b" text={<span className="cnr-bk-legend-txt">Maint.</span>} />
+        <Badge color="#d97706" text={<span className="cnr-bk-legend-txt">Checked Out</span>} />
       </div>
-      <div className="colorDetail my-3">
-        <Space direction="horizontal" wrap>
-          <Badge color="#22c55e" text="Available" />
-          <Badge color="#00C3DE" text="Reserved" />
-          <Badge color="#00D12F" text="Occupied" />
-          <Badge color="#ef4444" text="Blocked" />
-          <Badge color="#f59e0b" text="Maintenance" />
-          <Badge color="#FFA500" text="Checked Out" />
-        </Space>
+
+      <div className="d-flex flex-wrap align-items-center gap-2 cnr-bk-stats">
+        <span>
+          Arrivals <strong>{todayStats.arrivals}</strong>
+        </span>
+        <span className="cnr-bk-dot">&bull;</span>
+        <span>
+          In-House <strong>{todayStats.inHouse}</strong>
+        </span>
+        <span className="cnr-bk-dot">&bull;</span>
+        <span>
+          Departures <strong>{todayStats.departures}</strong>
+        </span>
       </div>
-    </>
+    </div>
   );
 }

@@ -17,6 +17,9 @@ const PARTNER_TYPES = [
 
 const VENDOR_ALLOWED_FIELDS = [
   "account_name",
+  "legal_name",
+  "gstin",
+  "pan",
   "account_category",
   "account_phone",
   "account_email",
@@ -51,7 +54,10 @@ export default function ProfileDetail({ liveAccount, onSaved }) {
       const fd = new FormData();
       VENDOR_ALLOWED_FIELDS.forEach((k) => {
         if (values[k] !== undefined && values[k] !== null) {
-          fd.append(k, String(values[k]));
+          const val = k === "gstin" || k === "pan"
+            ? String(values[k]).trim().toUpperCase()
+            : String(values[k]);
+          fd.append(k, val);
         }
       });
       fd.append("id", profile.account_id);
@@ -97,6 +103,30 @@ export default function ProfileDetail({ liveAccount, onSaved }) {
             <Form.Item label="Partner Type" name="account_category">
               <Select
                 options={PARTNER_TYPES.map((t) => ({ label: t, value: t }))}
+              />
+            </Form.Item>
+          </div>
+
+          <div className="col-12 col-md-5">
+            <Form.Item label="Legal Business Name (For Tax Invoice)" name="legal_name">
+              <Input placeholder="e.g., Seaside Hospitality Pvt. Ltd." />
+            </Form.Item>
+          </div>
+          <div className="col-6 col-md-4">
+            <Form.Item label="GSTIN" name="gstin">
+              <Input
+                placeholder="e.g., 27AABCU9603R1ZM"
+                maxLength={20}
+                style={{ textTransform: "uppercase" }}
+              />
+            </Form.Item>
+          </div>
+          <div className="col-6 col-md-3">
+            <Form.Item label="PAN (Optional)" name="pan">
+              <Input
+                placeholder="e.g., AABCU9603R"
+                maxLength={15}
+                style={{ textTransform: "uppercase" }}
               />
             </Form.Item>
           </div>

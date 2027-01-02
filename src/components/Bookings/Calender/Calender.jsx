@@ -18,38 +18,32 @@ export default function Calender() {
     dayjs().add(20, "days"),
   ]);
   const { profile } = getProfile();
-
   const { setDrawerData } = useDrawerContext();
 
-  const handleCreateBooking = (date) => {
+  const handleCreateBooking = (date, room = null) => {
     const selectedDate = new Date(date);
     const nextDate = new Date(selectedDate);
     nextDate.setDate(selectedDate.getDate() + 1);
 
     setDrawerData({
-      title: "Create Booking",
+      title: room ? `Create Booking — ${room.room_villa_name}` : "Create Booking",
       width: 450,
       type: "CreateBooking",
       isOpen: true,
-      room: [],
+      room: room ? [room] : [],
       date: date ? [dayjs(selectedDate), dayjs(nextDate)] : [],
     });
   };
 
   const fetchData = async () => {
     try {
-      const header = {
-        Authorization: "Bearer " + access_token,
-      };
+      const header = { Authorization: "Bearer " + access_token };
       const res = await get(
-        `/booked-rooms/${moment(new Date(dateRange[0])).format(
-          "YYYY-MM-DD"
-        )}/${moment(new Date(dateRange[1])).format("YYYY-MM-DD")}/${
-          profile.account_id
-        }`,
+        `/booked-rooms/${moment(new Date(dateRange[0])).format("YYYY-MM-DD")}/${moment(
+          new Date(dateRange[1])
+        ).format("YYYY-MM-DD")}/${profile.account_id}`,
         header
       );
-
       if (res) {
         setData(res.data || []);
         setAvailabilityRows(res.availability || []);
@@ -63,27 +57,23 @@ export default function Calender() {
   useEffect(() => {
     const renderTime = setTimeout(() => {
       fetchData();
-    }, 500);
-
+    }, 350);
     return () => clearTimeout(renderTime);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateRange]);
 
   return (
     <div>
-      <SubHeader
+      <BookingList
         dateRange={dateRange}
         setDateRange={setDateRange}
         searchText={searchText}
         setSearchText={setSearchText}
-        fetchData={fetchData}
-      />
-      <BookingList
-        dateRange={dateRange}
-        searchText={searchText}
         data={data}
         availabilityRows={availabilityRows}
         fetchData={fetchData}
         handleCreateBooking={handleCreateBooking}
+        legendBar={<SubHeader bookings={data} />}
       />
     </div>
   );

@@ -183,3 +183,780 @@
   outline: 1.5px dashed #13478a;
   outline-offset: -2px;
 }
+
+.cnr-pms-rate-cell.is-soldout {
+  background: #f1f5f9;
+}
+
+.cnr-pms-unit-row td {
+  background: #fafbfd;
+}
+
+.cnr-pms-unit-label {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #fafbfd;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #f1ede6;
+  padding: 6px 12px 6px 28px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+/* Month Calendar View */
+.cnr-month-wrap {
+  background: #ffffff;
+  border: 1px solid #e8e1d7;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.cnr-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid #e8e1d7;
+  border-left: 1px solid #e8e1d7;
+}
+
+.cnr-month-head {
+  padding: 7px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+  background: #f8fafc;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #e8e1d7;
+  text-align: center;
+}
+
+.cnr-month-head.is-weekend {
+  background: #fbf8f3;
+  color: #92400e;
+}
+
+.cnr-month-cell {
+  min-height: 78px;
+  padding: 7px 8px;
+  background: #ffffff;
+  border: none;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #e8e1d7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.cnr-month-cell:hover {
+  background: #eef4fc;
+}
+
+.cnr-month-cell.is-empty {
+  background: #f8fafc;
+  cursor: default;
+}
+
+.cnr-month-cell.is-weekend {
+  background: #fbf8f3;
+}
+
+.cnr-month-cell.is-past {
+  background: #f9fafb;
+  opacity: 0.58;
+}
+
+.cnr-month-cell.is-past:hover {
+  opacity: 0.92;
+}
+
+.cnr-month-cell.is-today {
+  background: #eff6ff;
+  box-shadow: inset 0 2px 0 #13478a;
+}
+
+.cnr-month-cell.is-blocked {
+  background: #fee2e2;
+}
+
+.cnr-month-cell.is-maintenance {
+  background: #fef3c7;
+}
+
+.cnr-month-pill {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+}
+
+.cnr-month-pill.is-green {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.cnr-month-pill.is-cyan {
+  background: #cffafe;
+  color: #155e75;
+}
+
+.cnr-month-pill.is-red {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.cnr-month-pill.is-amber {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* Occupancy Summary Strip */
+.cnr-pms-occ-row td {
+  border-bottom: 1px solid #e8e1d7;
+}
+
+.cnr-pms-occ-label {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #f3f6fb;
+  border-right: 1px solid #e8e1d7;
+  padding: 5px 12px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #16284c;
+}
+
+.cnr-pms-occ-cell {
+  background: #f8fafc;
+  border-right: 1px solid #f1ede6;
+  padding: 4px 2px;
+  text-align: center;
+}
+
+.cnr-pms-occ-cell.is-weekend {
+  background: #fbf8f3;
+}
+
+.cnr-pms-occ-cell.is-today {
+  background: #eff6ff;
+}
+
+/* Category Group Headers */
+.cnr-pms-cat-label {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #f1f5f9;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 4px 12px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #13478a;
+}
+
+.cnr-pms-cat-line {
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.cnr-pms-minstay-tag {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #eff6ff;
+  color: #13478a;
+  line-height: 14px;
+}
+
+/* Rates & Inventory Matrix View */
+.cnr-rix-header-row td {
+  border-bottom: 1px solid #e8e1d7;
+}
+
+.cnr-rix-header-label {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #f8fafc;
+  border-right: 1px solid #e8e1d7;
+  padding: 8px 10px 8px 12px;
+}
+
+.cnr-rix-header-fill {
+  background: #f8fafc;
+}
+
+.cnr-rix-bulk-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #13478a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.cnr-rix-bulk-btn:hover {
+  background: #eff6ff;
+  border-color: #13478a;
+}
+
+.cnr-rix-row-label {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #ffffff;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #f1ede6;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.cnr-rix-cell {
+  border-right: 1px solid #f1ede6;
+  border-bottom: 1px solid #f1ede6;
+  text-align: center;
+  font-size: 11px;
+  padding: 5px 3px;
+  background: #ffffff;
+  vertical-align: middle;
+}
+
+.cnr-rix-toggle {
+  font-weight: 700;
+  font-size: 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: filter 0.1s ease;
+}
+
+.cnr-rix-toggle:hover {
+  filter: brightness(0.94);
+}
+
+.cnr-rix-toggle.is-open {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.cnr-rix-toggle.is-blocked {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.cnr-rix-toggle.is-maintenance {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cnr-rix-toggle.is-soldout {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.cnr-rix-price.is-weekend {
+  background: #fbf8f3;
+}
+
+.cnr-rix-price.is-today {
+  background: #eff6ff;
+}
+
+.cnr-rix-price-inner {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 3px;
+}
+
+.cnr-rix-price-inner:hover {
+  background: #dbeafe;
+}
+
+.cnr-rix-plan-label {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: #fafbfd;
+  border-right: 1px solid #e8e1d7;
+  border-bottom: 1px solid #f1ede6;
+  padding: 5px 10px 5px 24px;
+  font-size: 11px;
+}
+
+.cnr-rix-plan-cell {
+  background: #fafbfd;
+}
+
+/* Readable multi-line booking bars & explicit unit cell states */
+.cnr-pms-bar-tall {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 8px;
+}
+
+.cnr-pms-bar-pkg {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.cnr-pms-unit-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cnr-pms-unit-cell:hover {
+  background: #eef4fc;
+}
+
+.cnr-pms-unit-cell.is-blocked {
+  background: #fee2e2;
+}
+
+.cnr-pms-unit-cell.is-maintenance {
+  background: #fef3c7;
+}
+
+.cnr-pms-cell-pill {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+}
+
+.cnr-pms-cell-pill.is-free {
+  color: #86b394;
+}
+
+.cnr-pms-cell-pill.is-blocked {
+  color: #991b1b;
+  font-weight: 700;
+}
+
+.cnr-pms-cell-pill.is-maint {
+  color: #92400e;
+  font-weight: 700;
+}
+
+/* =========================================================
+   Compact Booking Desk Overrides (scoped to /bookings only)
+   Replaces legacy black-bordered global inputs/buttons/tabs
+   ========================================================= */
+.cnr-booking-page .cnr-booking-tabs > .ant-tabs-nav {
+  margin-bottom: 10px !important;
+}
+
+.cnr-booking-page .cnr-booking-tabs > .ant-tabs-nav::before {
+  border-bottom: 1px solid #e8e1d7 !important;
+}
+
+.cnr-booking-page .cnr-booking-tabs .ant-tabs-tab {
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  padding: 6px 0 8px !important;
+  color: #64748b !important;
+}
+
+.cnr-booking-page .cnr-booking-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #16284c !important;
+}
+
+.cnr-booking-page .cnr-booking-tabs .ant-tabs-ink-bar {
+  background: #13478a !important;
+  height: 2px !important;
+}
+
+.cnr-bk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cnr-bk-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cnr-booking-page .cnr-bk-primary-btn.ant-btn {
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  border-radius: 5px !important;
+  background: #16284c !important;
+  border-color: #16284c !important;
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: none !important;
+}
+
+.cnr-booking-page .cnr-bk-primary-btn.ant-btn:hover {
+  background: #13478a !important;
+  border-color: #13478a !important;
+}
+
+.cnr-booking-page .cnr-bk-chip-btn.ant-btn {
+  height: 28px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  box-shadow: none !important;
+}
+
+.cnr-booking-page .cnr-bk-chip-btn.ant-btn:hover {
+  border-color: #13478a !important;
+  color: #13478a !important;
+}
+
+.cnr-booking-page .cnr-bk-icon-btn.ant-btn {
+  height: 28px !important;
+  width: 28px !important;
+  padding: 0 !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  color: #475569 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none !important;
+}
+
+.cnr-booking-page .cnr-bk-icon-btn.ant-btn:hover {
+  border-color: #13478a !important;
+  color: #13478a !important;
+}
+
+.cnr-booking-page .cnr-bk-range.ant-picker {
+  height: 28px !important;
+  width: 196px !important;
+  padding: 0 8px !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.cnr-booking-page .cnr-bk-range.ant-picker input {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: #16284c !important;
+}
+
+.cnr-booking-page .cnr-bk-search.ant-input-affix-wrapper {
+  height: 28px !important;
+  width: 145px !important;
+  padding: 0 8px !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.cnr-booking-page .cnr-bk-search.ant-input-affix-wrapper input.ant-input {
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  height: auto !important;
+  font-size: 11.5px !important;
+  background: transparent !important;
+}
+
+.cnr-booking-page .cnr-bk-select.ant-select .ant-select-selector {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 8px !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+}
+
+.cnr-booking-page .cnr-bk-select.ant-select .ant-select-selection-item {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: #16284c !important;
+  line-height: 26px !important;
+}
+
+.cnr-booking-page .cnr-bk-select.ant-select:hover .ant-select-selector,
+.cnr-booking-page .cnr-bk-select.ant-select-focused .ant-select-selector,
+.cnr-booking-page .cnr-bk-range.ant-picker-focused,
+.cnr-booking-page .cnr-bk-search.ant-input-affix-wrapper-focused {
+  border-color: #13478a !important;
+}
+
+.cnr-booking-page .ant-segmented {
+  background: #f1f5f9 !important;
+  padding: 2px !important;
+  border-radius: 5px !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+.cnr-booking-page .ant-segmented-item {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #475569 !important;
+  border-radius: 4px !important;
+  min-height: 22px !important;
+  line-height: 22px !important;
+}
+
+.cnr-booking-page .ant-segmented-item-selected {
+  background: #ffffff !important;
+  color: #16284c !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+
+.cnr-bk-legend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 2px 7px;
+}
+
+.cnr-bk-legend-txt {
+  font-size: 10.5px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.cnr-bk-stats {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.cnr-bk-stats strong {
+  color: #16284c;
+  font-weight: 700;
+}
+
+.cnr-bk-dot {
+  color: #cbd5e1;
+}
+
+.cnr-booking-page .cnr-pms-wrap {
+  max-height: calc(100vh - 210px);
+}
+
+.cnr-booking-page .cnr-table-card {
+  border: 1px solid #e8e1d7;
+  border-radius: 6px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.cnr-booking-page .cnr-table-card .ant-table-thead > tr > th {
+  background: #f8fafc !important;
+  color: #16284c !important;
+  font-size: 11.5px !important;
+  padding: 7px 10px !important;
+  border-bottom: 1px solid #e8e1d7 !important;
+}
+
+.cnr-booking-page .cnr-table-card .ant-table-tbody > tr > td {
+  padding: 7px 10px !important;
+  border-bottom: 1px solid #f1ede6 !important;
+}
+
+.cnr-booking-page .cnr-bk-date.ant-picker {
+  height: 28px !important;
+  width: 126px !important;
+  padding: 0 8px !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.cnr-booking-page .cnr-bk-date.ant-picker input {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: #16284c !important;
+}
+
+.cnr-booking-page .cnr-bk-date.ant-picker-focused {
+  border-color: #13478a !important;
+}
+
+.cnr-booking-page .cnr-bk-table-btn.ant-btn {
+  height: 24px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  border-radius: 4px !important;
+}
+
+.cnr-booking-page .cnr-pms-corner,
+.cnr-booking-page .cnr-pms-day-th {
+  padding: 5px 6px;
+}
+
+.cnr-booking-page .cnr-pms-room-td {
+  padding: 5px 8px;
+}
+
+.cnr-booking-page .cnr-pms-unit-label {
+  padding: 4px 8px 4px 22px;
+  font-size: 10.5px;
+}
+
+.cnr-booking-page .cnr-pms-bar-tall {
+  padding: 2px 6px;
+  gap: 1px;
+}
+
+.cnr-booking-page .cnr-pms-bar-pkg {
+  font-size: 8px;
+  padding: 0 4px;
+  line-height: 1.2;
+}
+
+.cnr-booking-page .cnr-pms-cell-pill {
+  font-size: 9.5px;
+}
+
+/* Month View Right Drawer (rendered in portal outside .cnr-booking-page) */
+.cnr-bk-drawer .ant-drawer-header {
+  padding: 12px 16px !important;
+  border-bottom: 1px solid #e8e1d7 !important;
+}
+
+.cnr-bk-drawer .ant-drawer-title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #16284c !important;
+}
+
+.cnr-bk-drawer .ant-drawer-body {
+  padding: 14px 16px !important;
+}
+
+.cnr-bk-drawer .ant-select .ant-select-selector {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 8px !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  display: flex;
+  align-items: center;
+}
+
+.cnr-bk-drawer .ant-select .ant-select-selection-item {
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: #16284c !important;
+  line-height: 26px !important;
+}
+
+.cnr-bk-drawer .ant-input {
+  height: 28px !important;
+  padding: 0 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  color: #16284c !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.cnr-bk-drawer .ant-select:hover .ant-select-selector,
+.cnr-bk-drawer .ant-select-focused .ant-select-selector,
+.cnr-bk-drawer .ant-input:hover,
+.cnr-bk-drawer .ant-input:focus {
+  border-color: #13478a !important;
+  box-shadow: 0 0 0 2px rgba(19, 71, 138, 0.1) !important;
+}
+
+.cnr-bk-drawer .cnr-drawer-btn.ant-btn {
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  border-radius: 5px !important;
+  border: 1px solid #d6cec4 !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  box-shadow: none !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cnr-bk-drawer .cnr-drawer-btn.ant-btn:hover {
+  border-color: #13478a !important;
+  color: #13478a !important;
+}
+
+.cnr-bk-drawer .cnr-drawer-save-btn.ant-btn {
+  height: 28px !important;
+  padding: 0 12px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  border-radius: 5px !important;
+  background: #16284c !important;
+  border-color: #16284c !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.cnr-bk-drawer .cnr-drawer-save-btn.ant-btn:hover {
+  background: #13478a !important;
+  border-color: #13478a !important;
+}

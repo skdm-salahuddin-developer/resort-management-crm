@@ -16,11 +16,11 @@ import {
   FaExpand,
   FaList,
   FaPlus,
-  FaSyncAlt,
   FaThLarge,
   FaTrash,
   FaUtensils,
 } from "react-icons/fa";
+import { FiRefreshCcw, FiSearch } from "react-icons/fi";
 import moment from "moment";
 import { useNavigate } from "react-router-dom";
 import { useDrawerContext } from "../../context/DrawerControlContext";
@@ -28,8 +28,9 @@ import { del, get } from "../../services/ApiRouting";
 import { getProfile, getToken } from "../../services/Authentication";
 import MediaLightbox from "../../components/Common/MediaLightbox";
 import fallbackResortImg from "../../assets/6321602.jpg";
+import "../../components/Bookings/Calender/BookingCalendar.css";
 
-export default function CategorieList() {
+export default function CategorieList({ embedded = false, onCategoriesChanged }) {
   const { drawerData, setDrawerData } = useDrawerContext();
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState([]);
@@ -52,9 +53,11 @@ export default function CategorieList() {
         `/food-and-categ-list/main/${profile.account_id}/0/50${
           search.trim() !== "" ? "/" + encodeURIComponent(search.trim()) : ""
         }`,
-        header
+        header,
+        { force: true, cacheTtl: 0 }
       );
       setCategories(resp?.data || []);
+      onCategoriesChanged?.();
     } catch (error) {
       console.error(error);
       message.error("Could not load menu categories");
@@ -112,14 +115,15 @@ export default function CategorieList() {
     {
       title: "Category",
       key: "name",
+      width: "52%",
       render: (_, c) => (
-        <div className="d-flex align-items-center gap-3">
+        <div className="d-flex align-items-center gap-2.5" style={{ minWidth: 0 }}>
           <div
             onClick={() => openLightbox(c)}
             style={{
-              width: 50,
-              height: 38,
-              borderRadius: "7px",
+              width: 48,
+              height: 36,
+              borderRadius: "6px",
               overflow: "hidden",
               cursor: "pointer",
               background: "#f1f5f9",
@@ -128,7 +132,7 @@ export default function CategorieList() {
           >
             <img
               src={c.image || fallbackResortImg}
-              alt={c.name}
+              alt=""
               onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = fallbackResortImg;
@@ -136,18 +140,21 @@ export default function CategorieList() {
               style={{ width: "100%", height: "100%", objectFit: "cover" }}
             />
           </div>
-          <div>
-            <div style={{ fontWeight: 700, color: "#16284c", fontSize: "13px" }}>{c.name}</div>
-            <div style={{ fontSize: "11px", color: "#64748b" }}>
-              {c.description && c.description !== "undefined" ? c.description : "-"}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="text-truncate" style={{ fontWeight: 700, color: "#16284c", fontSize: "12.5px" }}>
+              {c.name}
+            </div>
+            <div className="text-truncate" style={{ fontSize: "11px", color: "#64748b" }}>
+              {c.description && c.description !== "undefined" ? c.description : "—"}
             </div>
           </div>
         </div>
       ),
     },
     {
-      title: "Dishes",
+      title: "Items",
       key: "foods",
+      width: "18%",
       render: (_, c) => (
         <div className="d-flex align-items-center gap-2">
           <Avatar.Group maxCount={4} size="small">
@@ -157,24 +164,31 @@ export default function CategorieList() {
               </Tooltip>
             ))}
           </Avatar.Group>
-          <Tag style={{ margin: 0 }}>{(c.foods || []).length} items</Tag>
+          <Tag style={{ margin: 0, fontSize: 10.5 }}>{(c.foods || []).length} items</Tag>
         </div>
       ),
     },
     {
       title: "Created",
       key: "created_at",
-      render: (_, c) => moment(c.created_at).format("DD MMM YYYY"),
+      width: "16%",
+      render: (_, c) => (
+        <span style={{ fontSize: 11.5, color: "#475569" }}>
+          {moment(c.created_at).format("DD MMM YYYY")}
+        </span>
+      ),
     },
     {
       title: "Actions",
       key: "actions",
-      width: 110,
+      width: "14%",
+      align: "right",
       render: (_, c) => (
-        <div className="d-flex align-items-center gap-1">
+        <div className="d-inline-flex align-items-center gap-1">
           <Button
             size="small"
-            icon={<FaEdit size={11} />}
+            className="cnr-bk-table-btn"
+            icon={<FaEdit size={10.5} />}
             onClick={() =>
               setDrawerData({
                 title: "Update Category",
@@ -191,7 +205,7 @@ export default function CategorieList() {
             okButtonProps={{ danger: true }}
             onConfirm={() => handleDelete(c.id)}
           >
-            <Button size="small" danger icon={<FaTrash size={11} />} />
+            <Button size="small" danger className="cnr-bk-table-btn" icon={<FaTrash size={10.5} />} />
           </Popconfirm>
         </div>
       ),
@@ -199,42 +213,61 @@ export default function CategorieList() {
   ];
 
   return (
-    <div className="cnr-page">
-      <div className="cnr-toolbar mb-3">
-        <div className="d-flex flex-wrap align-items-center gap-2">
+    <div className={embedded ? "" : "cnr-page cnr-booking-page"}>
+      <div className="cnr-bk-toolbar mb-2">
+        <div className="cnr-bk-toolbar-group">
           <Input
-            placeholder="Search menu categories..."
+            placeholder="Search categories..."
+            prefix={<FiSearch size={12} color="#94a3b8" />}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             allowClear
-            style={{ width: 240 }}
+            className="cnr-bk-search"
+            style={{ width: 205 }}
           />
         </div>
 
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <div className="cnr-view-switch">
-            <button
-              type="button"
-              className={viewMode === "table" ? "active" : ""}
+        <div className="cnr-bk-toolbar-group">
+          <div className="d-inline-flex align-items-center gap-1">
+            <Button
+              size="small"
+              className={viewMode === "table" ? "cnr-bk-primary-btn" : "cnr-bk-chip-btn"}
+              icon={<FaList size={10} />}
               onClick={() => setViewMode("table")}
             >
-              <FaList size={11} /> Table
-            </button>
-            <button
-              type="button"
-              className={viewMode === "grid" ? "active" : ""}
+              Table
+            </Button>
+            <Button
+              size="small"
+              className={viewMode === "grid" ? "cnr-bk-primary-btn" : "cnr-bk-chip-btn"}
+              icon={<FaThLarge size={10} />}
               onClick={() => setViewMode("grid")}
             >
-              <FaThLarge size={11} /> Cards
-            </button>
+              Cards
+            </Button>
           </div>
-          <Button icon={<FaUtensils size={12} />} onClick={() => navigate("/foods")}>
-            All Dishes
-          </Button>
-          <Button icon={<FaSyncAlt size={12} />} onClick={() => fetchCategories(searchText)} />
+          {!embedded && (
+            <Button
+              size="small"
+              className="cnr-bk-chip-btn"
+              icon={<FaUtensils size={10.5} />}
+              onClick={() => navigate("/foods")}
+            >
+              Menu &amp; Add-ons
+            </Button>
+          )}
           <Button
+            size="small"
+            className="cnr-bk-icon-btn"
+            icon={<FiRefreshCcw size={12} />}
+            title="Refresh"
+            onClick={() => fetchCategories(searchText)}
+          />
+          <Button
+            size="small"
             type="primary"
-            icon={<FaPlus size={11} />}
+            className="cnr-bk-primary-btn"
+            icon={<FaPlus size={10} />}
             onClick={() =>
               setDrawerData({
                 title: "Create Menu Category",
@@ -243,7 +276,6 @@ export default function CategorieList() {
                 isOpen: true,
               })
             }
-            style={{ background: "#16284c", borderColor: "#16284c", fontWeight: 600 }}
           >
             Add Category
           </Button>
@@ -259,10 +291,12 @@ export default function CategorieList() {
           <div className="cnr-table-card">
             <Table
               rowKey="id"
+              size="small"
+              tableLayout="fixed"
               columns={columns}
               dataSource={categories}
               pagination={{ pageSize: 10, hideOnSinglePage: true }}
-              scroll={{ x: "max-content" }}
+              scroll={{ x: 560 }}
             />
           </div>
         ) : (
@@ -278,7 +312,7 @@ export default function CategorieList() {
                     >
                       <img
                         src={cat.image || fallbackResortImg}
-                        alt={cat.name}
+                        alt=""
                         onError={(e) => {
                           e.currentTarget.onerror = null;
                           e.currentTarget.src = fallbackResortImg;
@@ -300,7 +334,7 @@ export default function CategorieList() {
                           borderRadius: "6px",
                         }}
                       >
-                        {(cat.foods || []).length} Dishes
+                        {(cat.foods || []).length} Items
                       </Tag>
                     </div>
 

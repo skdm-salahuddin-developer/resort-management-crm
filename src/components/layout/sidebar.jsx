@@ -20,8 +20,8 @@ import {
   FaUsers,
 } from "react-icons/fa";
 import { FaMapLocationDot } from "react-icons/fa6";
-import { MdEditDocument, MdFoodBank } from "react-icons/md";
-import { BiFoodTag, BiSolidFoodMenu } from "react-icons/bi";
+import { MdEditDocument } from "react-icons/md";
+import { BiSolidFoodMenu } from "react-icons/bi";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { getAccessProfile, getProfile, getToken, removeToken } from "../../services/Authentication";
@@ -194,21 +194,7 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
               },
             ],
           },
-          menuFlags.isVillaOnly
-            ? {
-                key: "/villas",
-                label: villaCount >= 2 ? "My Villas" : "My Villa",
-                icon: <FaHome size={14} />,
-                onClick: () => navigate("/villas"),
-              }
-            : menuFlags.useFlatMenu && menuFlags.showRooms
-            ? {
-                key: "/rooms",
-                label: "Rooms & Packages",
-                icon: <FaBed size={14} />,
-                onClick: () => navigate("/rooms"),
-              }
-            : menuFlags.useFlatMenu && menuFlags.showEvents
+          menuFlags.useFlatMenu && menuFlags.showEvents
             ? {
                 key: "/event-spaces",
                 label: "Events & Weddings",
@@ -217,8 +203,8 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
               }
             : {
                 key: "rooms-events-group",
-                label: "Rooms & Events",
-                icon: <FaBed size={14} />,
+                label: menuFlags.showVillas ? "Villa & Events" : "Rooms & Events",
+                icon: menuFlags.showVillas ? <FaHome size={14} /> : <FaBed size={14} />,
                 children: [
                   ...(menuFlags.showRooms
                     ? [
@@ -234,7 +220,7 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
                     ? [
                         {
                           key: "/villas",
-                          label: "Villas",
+                          label: villaCount >= 2 ? "My Villas" : "My Villa",
                           icon: <FaHome size={12} />,
                           onClick: () => navigate("/villas"),
                         },
@@ -279,23 +265,10 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
         label: !isOpen ? "OFFERS & DINING" : null,
         children: [
           {
-            key: "menu-group",
+            key: "/foods",
             label: "Dining & Add-ons",
             icon: <BiSolidFoodMenu size={14} />,
-            children: [
-              {
-                key: "/categories",
-                label: "Categories",
-                icon: <BiFoodTag size={13} />,
-                onClick: () => navigate("/categories"),
-              },
-              {
-                key: "/foods",
-                label: "Menu & Add-ons",
-                icon: <MdFoodBank size={14} />,
-                onClick: () => navigate("/foods"),
-              },
-            ],
+            onClick: () => navigate("/foods"),
           },
           {
             key: "/discount-list",
@@ -402,13 +375,13 @@ export default function Sidebar({ isOpen, isAdminAccess }) {
       return ["/property-studio/gallery"];
     }
     if (p.startsWith("/discount-list")) return ["/discount-list"];
+    if (p.startsWith("/categories") || p.startsWith("/foods")) return ["/foods"];
     if (p.startsWith("/notifications")) return ["/support"];
     return [p];
   }, [location.pathname, location.search]);
 
   const defaultOpenKeys = useMemo(() => {
     const p = location.pathname;
-    if (p === "/categories" || p === "/foods") return ["menu-group"];
     if (
       p.startsWith("/rooms") ||
       p.startsWith("/villas") ||

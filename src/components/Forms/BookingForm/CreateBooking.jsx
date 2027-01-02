@@ -257,7 +257,16 @@ export default function CreateBooking() {
       );
       if (resp) {
         setLoading(false);
-        setRooms(resp.data);
+        const list = Array.isArray(resp.data) ? resp.data : [];
+        setRooms(list);
+        const prefillRoom = drawerData?.room?.[0];
+        if (prefillRoom?.id) {
+          const match = list.find((r) => String(r.id) === String(prefillRoom.id));
+          if (match && Number(match.available_priority ?? 1) > 0) {
+            setSelectedRooms([match.id]);
+            setSelectedRoomsList([{ ...match, quantity: 1 }]);
+          }
+        }
       }
     } catch (error) {
       setLoading(false);

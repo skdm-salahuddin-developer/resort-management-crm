@@ -991,8 +991,11 @@ p {
   border-radius: 5px;
 }
 
-.ant-modal-wrap,
 .ant-modal-mask {
+  z-index: 1999990 !important;
+}
+
+.ant-modal-wrap {
   z-index: 2000000 !important;
 }
 
@@ -1400,6 +1403,73 @@ input:disabled {
   box-shadow: 0 1px 2px rgba(16, 32, 62, 0.03);
 }
 
+.cnr-toolbar .ant-input,
+.cnr-toolbar .ant-input-affix-wrapper,
+.cnr-toolbar .ant-picker,
+.cnr-toolbar .ant-select,
+.cnr-toolbar .ant-select-selector,
+.cnr-toolbar .ant-btn {
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+
+.cnr-toolbar .ant-input,
+.cnr-toolbar .ant-input-affix-wrapper,
+.cnr-toolbar .ant-picker,
+.cnr-toolbar .ant-select-selector {
+  border: 1px solid #d9e0ea !important;
+  background: #ffffff !important;
+}
+
+.cnr-toolbar .ant-select-selector {
+  padding: 0 11px !important;
+}
+
+.cnr-toolbar .ant-input-affix-wrapper > .ant-input {
+  height: 100% !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+
+.cnr-toolbar .ant-select-single .ant-select-selection-item,
+.cnr-toolbar .ant-select-single .ant-select-selection-placeholder {
+  line-height: 34px !important;
+  font-weight: 500;
+  color: #1e293b;
+}
+
+.cnr-toolbar .ant-select-selector:hover,
+.cnr-toolbar .ant-select-focused .ant-select-selector,
+.cnr-toolbar .ant-picker:hover,
+.cnr-toolbar .ant-picker-focused,
+.cnr-toolbar .ant-input-affix-wrapper:hover,
+.cnr-toolbar .ant-input-affix-wrapper-focused {
+  border-color: #13478a !important;
+  background: #ffffff !important;
+}
+
+.cnr-toolbar .ant-select-focused .ant-select-selector,
+.cnr-toolbar .ant-picker-focused,
+.cnr-toolbar .ant-input-affix-wrapper-focused {
+  box-shadow: 0 0 0 2px rgba(19, 71, 138, 0.1) !important;
+}
+
+.cnr-toolbar .ant-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.cnr-toolbar .ant-btn-icon-only {
+  width: 36px !important;
+  padding: 0 !important;
+}
+
 .cnr-filter-pill {
   border: 1px solid #dbe2ee;
   background: #ffffff;
@@ -1754,12 +1824,22 @@ body.cnr-lock-bg-scroll .ant-layout-content {
 }
 
 /* Keep all CRM popups centered and fixed with internal body scroll only */
-.ant-modal-wrap:not([style*="display: none"]) {
+.ant-modal-wrap[style*="display: none"],
+.ant-modal-wrap[style*="display:none"] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+.ant-modal-wrap:not([style*="display: none"]):not([style*="display:none"]) {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden !important;
+  overflow-y: auto !important;
   padding: 16px;
+}
+
+.ant-modal-wrap.ant-modal-centered::before {
+  display: none !important;
 }
 
 .ant-modal-wrap .ant-modal {

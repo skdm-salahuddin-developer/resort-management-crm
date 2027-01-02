@@ -18,26 +18,25 @@ import {
   FaExpand,
   FaList,
   FaPlus,
-  FaSyncAlt,
   FaThLarge,
   FaTrash,
 } from "react-icons/fa";
-import { TbCategoryPlus } from "react-icons/tb";
-import { useNavigate } from "react-router-dom";
+import { FiRefreshCcw, FiSearch } from "react-icons/fi";
 import { del, get, post, put } from "../../services/ApiRouting";
 import { getProfile, getToken } from "../../services/Authentication";
 import MediaLightbox from "../../components/Common/MediaLightbox";
 import fallbackResortImg from "../../assets/6321602.jpg";
+import "../../components/Bookings/Calender/BookingCalendar.css";
 
 const { TextArea } = Input;
 
 const SERVICE_CATEGORY_PRESETS = [
-  "Restaurant and Dining",
+  "Dining & Meals",
   "Breakfast Packages",
-  "Spa and Wellness",
-  "Swimming Pool Access",
-  "Adventure Activities",
-  "Wedding and Event Facilities",
+  "Transfers & Arrival",
+  "Spa & Wellness",
+  "Stay Extras",
+  "Activities & Experiences",
 ];
 
 const PRICING_TYPES = [
@@ -45,6 +44,23 @@ const PRICING_TYPES = [
   { label: "Per Booking", value: "Per Booking" },
   { label: "Per Hour", value: "Per Hour" },
 ];
+
+const isNonFoodService = (item) => {
+  const t = String(item?.type || "").toLowerCase().trim();
+  if (t === "service" || t === "non-food") return true;
+  const nameLower = String(item?.name || "").toLowerCase();
+  if (/breakfast|lunch|dinner|buffet|meal|chef|dining|bbq|platter|tea|coffee|snack|drink|cocktail|bar/.test(nameLower)) {
+    return false;
+  }
+  return /transfer|airport|station|check-in|check-out|spa|massage|decor|pool|cabana|chauffeur|parking|tour|activity/.test(nameLower);
+};
+
+const shortUnit = (pricingType = "") => {
+  const p = String(pricingType || "").toLowerCase();
+  if (p.includes("hour")) return "hr";
+  if (p.includes("booking") || p.includes("stay")) return "booking";
+  return "person";
+};
 
 export default function FoodList() {
   const [foodsRaw, setFoodsRaw] = useState([]);
@@ -55,6 +71,7 @@ export default function FoodList() {
   const [catFilter, setCatFilter] = useState("All");
   const [dietFilter, setDietFilter] = useState("All");
   const [viewMode, setViewMode] = useState("table");
+  const [newGroupName, setNewGroupName] = useState("");
 
   // Lightbox
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -78,7 +95,6 @@ export default function FoodList() {
 
   const { profile } = getProfile();
   const { access_token } = getToken();
-  const navigate = useNavigate();
 
   const fetchData = async (search = searchText) => {
     if (!profile?.account_id) return;
@@ -117,8 +133,11 @@ export default function FoodList() {
   const filteredFoods = useMemo(() => {
     return foodsRaw.filter((f) => {
       if (catFilter !== "All" && f.categoryName !== catFilter) return false;
-      if (dietFilter !== "All" && (f.type || "").toLowerCase() !== dietFilter.toLowerCase()) {
-        return false;
+      if (dietFilter !== "All") {
+        const nonFood = isNonFoodService(f);
+        if (dietFilter === "Service") return nonFood;
+        if (nonFood) return false;
+        if ((f.type || "").toLowerCase() !== dietFilter.toLowerCase()) return false;
       }
       return true;
     });
@@ -132,10 +151,11 @@ export default function FoodList() {
       pricing_type: "Per Person",
       is_available: true,
       status: true,
-      category_id: categories[0]?.id,
+      category_id: categories[0]?.id || `preset:${SERVICE_CATEGORY_PRESETS[0]}`,
       description: "",
       quantities: [{ quantity: "Per Person", price: "650" }],
     });
+    setNewGroupName("");
     setUploadFile(null);
     setUploadPreview("");
     setModalOpen(true);
@@ -164,31 +184,60 @@ export default function FoodList() {
     setModalOpen(true);
   };
 
-  const handleToggleService = async (food, field) => {
-    const nextVal = field === "status"
-      ? (Number(food.status) === 1 ? 0 : 1)
-      : (Number(food.is_available) === 1 ? 0 : 1);
+  const handleToggleActive = async (food) => {
+    const nextVal = Number(food.status) === 1 ? 0 : 1;
     try {
       await put(
         `/food-service-status/${food.id}`,
-        { [field]: nextVal },
+        { status: nextVal, is_available: nextVal },
         { Authorization: "Bearer " + access_token }
       );
-      message.success("Service updated");
+      message.success(nextVal === 1 ? "Item set to Active" : "Item hidden from website");
       fetchData(searchText);
     } catch {
-      message.error("Could not update service");
+      message.error("Could not update item status");
     }
   };
 
   const handleSaveFood = async () => {
     if (!formState.name.trim() || !formState.category_id) {
-      message.warning("Please enter dish/add-on name and select a category");
+      message.warning("Please enter item name and select a group");
       return;
     }
 
     try {
       setSaving(true);
+      const header = { Authorization: "Bearer " + access_token };
+      let resolvedCategoryId = formState.category_id;
+
+      // Auto-create category in DB if user picked a built-in preset or added a new group inline
+      if (String(resolvedCategoryId).startsWith("preset:")) {
+        const groupName = String(resolvedCategoryId).slice(7).trim();
+        const groupSlug = `${groupName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")}-${profile.account_id}`;
+        const existing = categories.find(
+          (c) => String(c.name || "").toLowerCase() === groupName.toLowerCase()
+        );
+        if (existing?.id) {
+          resolvedCategoryId = existing.id;
+        } else {
+          const catFd = new FormData();
+          catFd.append("name", groupName);
+          catFd.append("slug", groupSlug);
+          catFd.append("type", "main");
+          catFd.append("description", "");
+          catFd.append("account_id", String(profile.account_id));
+          catFd.append("branch_id", String(profile.branch_id || 1));
+          const catResp = await post("/food-and-categ-list", catFd, header);
+          resolvedCategoryId = catResp?.id || catResp?.data?.id;
+          if (!resolvedCategoryId) {
+            throw new Error("Could not create group");
+          }
+        }
+      }
+
       const slugBase = formState.name
         .toLowerCase()
         .trim()
@@ -206,7 +255,7 @@ export default function FoodList() {
       fd.append("is_available", formState.is_available ? "1" : "0");
       fd.append("status", formState.status ? "1" : "0");
       fd.append("description", formState.description || "");
-      fd.append("category_id", formState.category_id);
+      fd.append("category_id", resolvedCategoryId);
       fd.append("account_id", profile.account_id);
       fd.append("branch_id", profile.branch_id || 1);
       fd.append(
@@ -220,14 +269,14 @@ export default function FoodList() {
         fd.append("upload", uploadFile);
       }
 
-      const header = { Authorization: "Bearer " + access_token };
       await post("/main-food-details", fd, header);
-      message.success(editingFood ? "Menu item updated" : "Menu item added");
+      message.success(editingFood ? "Item updated" : "Item added");
       setModalOpen(false);
+      setNewGroupName("");
       fetchData(searchText);
     } catch (error) {
       console.error(error);
-      message.error("Could not save menu item");
+      message.error("Could not save item");
     } finally {
       setSaving(false);
     }
@@ -272,23 +321,25 @@ export default function FoodList() {
     {
       title: "Item",
       key: "item",
+      width: "46%",
       render: (_, f) => (
-        <div className="d-flex align-items-center gap-3">
+        <div className="d-flex align-items-start gap-2.5" style={{ minWidth: 0 }}>
           <div
             onClick={() => openLightbox(f)}
             style={{
-              width: 52,
+              width: 50,
               height: 38,
-              borderRadius: "7px",
+              borderRadius: "6px",
               overflow: "hidden",
               cursor: "pointer",
               background: "#f1f5f9",
               flexShrink: 0,
+              marginTop: 2,
             }}
           >
             <img
               src={f.image || fallbackResortImg}
-              alt={f.name}
+              alt=""
               onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = fallbackResortImg;
@@ -296,91 +347,127 @@ export default function FoodList() {
               style={{ width: "100%", height: "100%", objectFit: "cover" }}
             />
           </div>
-          <div className="min-w-0">
-            <div style={{ fontWeight: 700, color: "#16284c", fontSize: "13px" }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div
+              style={{
+                fontWeight: 700,
+                color: "#16284c",
+                fontSize: "13px",
+                lineHeight: 1.3,
+              }}
+            >
               {f.name}
             </div>
-            <div className="text-truncate" style={{ fontSize: "11px", color: "#64748b", maxWidth: 260 }}>
-              {f.description}
-            </div>
+            {f.categoryName && (
+              <div
+                style={{
+                  fontSize: "10.5px",
+                  fontWeight: 600,
+                  color: "#13478a",
+                  lineHeight: 1.35,
+                  marginTop: 1,
+                }}
+              >
+                {f.categoryName}
+              </div>
+            )}
+            {f.description && (
+              <p
+                style={{
+                  margin: "3px 0 0",
+                  fontSize: "11.5px",
+                  color: "#64748b",
+                  lineHeight: 1.42,
+                  whiteSpace: "normal",
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                }}
+                title={f.description}
+              >
+                {f.description}
+              </p>
+            )}
           </div>
         </div>
       ),
     },
     {
-      title: "Category",
-      dataIndex: "categoryName",
-      key: "categoryName",
-      render: (c) => <Tag color="blue" style={{ margin: 0 }}>{c || "Dining"}</Tag>,
+      title: "Rate",
+      key: "detail",
+      width: "22%",
+      render: (_, f) => {
+        const list =
+          Array.isArray(f.detail) && f.detail.length > 0
+            ? f.detail
+            : [{ quantity: f.quantity || "", price: f.price || 0 }];
+        const unit = shortUnit(f.pricing_type);
+        if (list.length === 1) {
+          return (
+            <div style={{ lineHeight: 1.3, fontSize: 12 }}>
+              <strong style={{ color: "#16284c" }}>{formatINR(list[0].price)}</strong>
+              <span style={{ fontSize: 11, color: "#64748b" }}> / {unit}</span>
+            </div>
+          );
+        }
+        return (
+          <div className="d-flex flex-column gap-0.5" style={{ fontSize: 11.5, lineHeight: 1.35 }}>
+            {list.map((d, i) => (
+              <div key={i} className="text-truncate" title={`${d.quantity}: ${formatINR(d.price)}`}>
+                <span style={{ color: "#475569" }}>{d.quantity}: </span>
+                <strong style={{ color: "#16284c" }}>{formatINR(d.price)}</strong>
+              </div>
+            ))}
+          </div>
+        );
+      },
     },
     {
       title: "Diet",
       dataIndex: "type",
       key: "type",
-      render: (t) => <Tag color={dietColor(t)} style={{ margin: 0 }}>{t || "Veg"}</Tag>,
-    },
-    {
-      title: "Portions & Rates",
-      key: "detail",
-      render: (_, f) => (
-        <div className="d-flex flex-wrap gap-1">
-          {(f.detail || []).map((d, i) => (
-            <Tag key={i} style={{ margin: 0, fontSize: "11px" }}>
-              {d.quantity}: <strong>{formatINR(d.price)}</strong>
-            </Tag>
-          ))}
-        </div>
-      ),
-    },
-    {
-      title: "Pricing Type",
-      key: "pricing_type",
-      render: (_, f) => (
-        <Tag style={{ margin: 0 }}>{f.pricing_type || "Per Person"}</Tag>
-      ),
-    },
-    {
-      title: "Availability",
-      key: "is_available",
-      width: 112,
-      render: (_, f) => (
-        <Switch
-          size="small"
-          checked={f.is_available !== 0 && f.is_available !== false}
-          checkedChildren="Available"
-          unCheckedChildren="Off"
-          onChange={() => handleToggleService(f, "is_available")}
-        />
-      ),
+      width: "10%",
+      align: "center",
+      render: (t, f) =>
+        isNonFoodService(f) ? (
+          <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>
+        ) : (
+          <Tag color={dietColor(t)} style={{ margin: 0, fontSize: 10.5 }}>
+            {t || "Veg"}
+          </Tag>
+        ),
     },
     {
       title: "Status",
       key: "status",
-      width: 96,
+      width: "10%",
+      align: "center",
       render: (_, f) => (
         <Switch
           size="small"
-          checked={f.status !== 0 && f.status !== false}
-          checkedChildren="Active"
+          checked={Number(f.status) === 1}
+          checkedChildren="On"
           unCheckedChildren="Off"
-          onChange={() => handleToggleService(f, "status")}
+          onChange={() => handleToggleActive(f)}
         />
       ),
     },
     {
       title: "Actions",
       key: "actions",
-      width: 110,
+      width: "12%",
+      align: "right",
       render: (_, f) => (
-        <div className="d-flex align-items-center gap-1">
-          <Button size="small" icon={<FaEdit size={11} />} onClick={() => openEditModal(f)} />
+        <div className="d-inline-flex align-items-center gap-1">
+          <Button size="small" className="cnr-bk-table-btn" icon={<FaEdit size={10.5} />} onClick={() => openEditModal(f)} />
           <Popconfirm
-            title="Delete menu item?"
+            title="Delete item?"
             okText="Delete"
             okButtonProps={{ danger: true }}
             onConfirm={() => handleDelete(f.id)}
           >
-            <Button size="small" danger icon={<FaTrash size={11} />} />
+            <Button size="small" danger className="cnr-bk-table-btn" icon={<FaTrash size={10.5} />} />
           </Popconfirm>
         </div>
       ),
@@ -388,76 +475,81 @@ export default function FoodList() {
   ];
 
   return (
-    <div className="cnr-page">
-      {/* Toolbar */}
-      <div className="cnr-toolbar mb-3">
-        <div className="d-flex flex-wrap align-items-center gap-2">
+    <div className="cnr-page cnr-booking-page">
+      <div className="cnr-bk-toolbar mb-2">
+        <div className="cnr-bk-toolbar-group">
           <Input
             placeholder="Search dining or add-on..."
+            prefix={<FiSearch size={12} color="#94a3b8" />}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             allowClear
-            style={{ width: 220 }}
+            className="cnr-bk-search"
+            style={{ width: 205 }}
           />
-          <div className="d-flex flex-wrap gap-1">
-            {["All", ...categories.map((c) => c.name)].map((cName) => (
-              <button
-                key={cName}
-                type="button"
-                className={`cnr-filter-pill ${catFilter === cName ? "active" : ""}`}
-                onClick={() => setCatFilter(cName)}
-              >
-                {cName}
-              </button>
-            ))}
-          </div>
           <Select
-            size="small"
+            value={catFilter}
+            onChange={setCatFilter}
+            className="cnr-bk-select"
+            style={{ width: 215 }}
+            options={[
+              { label: `All Groups (${categories.length})`, value: "All" },
+              ...categories.map((c) => ({ label: c.name, value: c.name })),
+            ]}
+          />
+          <Select
             value={dietFilter}
             onChange={setDietFilter}
-            style={{ width: 105 }}
+            className="cnr-bk-select"
+            style={{ width: 112 }}
             options={[
-              { label: "All Diets", value: "All" },
+              { label: "All Types", value: "All" },
               { label: "Veg", value: "Veg" },
               { label: "Non-Veg", value: "Non-Veg" },
               { label: "Vegan", value: "Vegan" },
+              { label: "Service", value: "Service" },
             ]}
           />
         </div>
 
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <div className="cnr-view-switch">
-            <button
-              type="button"
-              className={viewMode === "table" ? "active" : ""}
+        <div className="cnr-bk-toolbar-group">
+          <div className="d-inline-flex align-items-center gap-1">
+            <Button
+              size="small"
+              className={viewMode === "table" ? "cnr-bk-primary-btn" : "cnr-bk-chip-btn"}
+              icon={<FaList size={10} />}
               onClick={() => setViewMode("table")}
             >
-              <FaList size={11} /> Table
-            </button>
-            <button
-              type="button"
-              className={viewMode === "grid" ? "active" : ""}
+              Table
+            </Button>
+            <Button
+              size="small"
+              className={viewMode === "grid" ? "cnr-bk-primary-btn" : "cnr-bk-chip-btn"}
+              icon={<FaThLarge size={10} />}
               onClick={() => setViewMode("grid")}
             >
-              <FaThLarge size={11} /> Cards
-            </button>
+              Cards
+            </Button>
           </div>
-          <Button icon={<TbCategoryPlus size={14} />} onClick={() => navigate("/categories")}>
-            Categories
-          </Button>
-          <Button icon={<FaSyncAlt size={12} />} onClick={() => fetchData(searchText)} />
           <Button
+            size="small"
+            className="cnr-bk-icon-btn"
+            icon={<FiRefreshCcw size={12} />}
+            title="Refresh"
+            onClick={() => fetchData(searchText)}
+          />
+          <Button
+            size="small"
             type="primary"
-            icon={<FaPlus size={11} />}
+            className="cnr-bk-primary-btn"
+            icon={<FaPlus size={10} />}
             onClick={openAddModal}
-            style={{ background: "#16284c", borderColor: "#16284c", fontWeight: 600 }}
           >
             Add Item
           </Button>
         </div>
       </div>
 
-      {/* Content */}
       <Spin spinning={loading}>
         {filteredFoods.length === 0 ? (
           <div className="cnr-dash-card py-5">
@@ -467,10 +559,12 @@ export default function FoodList() {
           <div className="cnr-table-card">
             <Table
               rowKey="id"
+              size="small"
+              tableLayout="fixed"
               columns={columns}
               dataSource={filteredFoods}
               pagination={{ pageSize: 10, hideOnSinglePage: true }}
-              scroll={{ x: "max-content" }}
+              scroll={{ x: 640 }}
             />
           </div>
         ) : (
@@ -488,7 +582,7 @@ export default function FoodList() {
                       >
                         <img
                           src={food.image || fallbackResortImg}
-                          alt={food.name}
+                          alt=""
                           onError={(e) => {
                             e.currentTarget.onerror = null;
                             e.currentTarget.src = fallbackResortImg;
@@ -499,20 +593,22 @@ export default function FoodList() {
                             <FaExpand size={10} /> Preview
                           </span>
                         </div>
-                        <Tag
-                          color={dietColor(food.type)}
-                          style={{
-                            position: "absolute",
-                            top: 8,
-                            left: 8,
-                            margin: 0,
-                            fontSize: "10.5px",
-                            fontWeight: 600,
-                            borderRadius: "6px",
-                          }}
-                        >
-                          {food.type || "Veg"}
-                        </Tag>
+                        {!isNonFoodService(food) && (
+                          <Tag
+                            color={dietColor(food.type)}
+                            style={{
+                              position: "absolute",
+                              top: 8,
+                              left: 8,
+                              margin: 0,
+                              fontSize: "10.5px",
+                              fontWeight: 600,
+                              borderRadius: "6px",
+                            }}
+                          >
+                            {food.type || "Veg"}
+                          </Tag>
+                        )}
                         <div
                           style={{
                             position: "absolute",
@@ -527,6 +623,9 @@ export default function FoodList() {
                           }}
                         >
                           {formatINR(firstRate)}
+                          <span style={{ fontSize: 10, fontWeight: 500, color: "#64748b" }}>
+                            {" "}/ {shortUnit(food.pricing_type)}
+                          </span>
                         </div>
                       </div>
 
@@ -572,22 +671,31 @@ export default function FoodList() {
                     </div>
 
                     <div
-                      className="d-flex align-items-center justify-content-end gap-2 px-3 py-2 border-top"
+                      className="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-top"
                       style={{ borderColor: "#f1f5f9", background: "#fafbfd" }}
                     >
-                      <button type="button" className="cnr-icon-btn" onClick={() => openEditModal(food)}>
-                        <FaEdit size={11} /> Edit
-                      </button>
-                      <Popconfirm
-                        title="Delete menu item?"
-                        okText="Delete"
-                        okButtonProps={{ danger: true }}
-                        onConfirm={() => handleDelete(food.id)}
-                      >
-                        <button type="button" className="cnr-icon-btn danger">
-                          <FaTrash size={11} /> Delete
+                      <Switch
+                        size="small"
+                        checked={Number(food.status) === 1}
+                        checkedChildren="Active"
+                        unCheckedChildren="Off"
+                        onChange={() => handleToggleActive(food)}
+                      />
+                      <div className="d-flex align-items-center gap-2">
+                        <button type="button" className="cnr-icon-btn" onClick={() => openEditModal(food)}>
+                          <FaEdit size={11} /> Edit
                         </button>
-                      </Popconfirm>
+                        <Popconfirm
+                          title="Delete item?"
+                          okText="Delete"
+                          okButtonProps={{ danger: true }}
+                          onConfirm={() => handleDelete(food.id)}
+                        >
+                          <button type="button" className="cnr-icon-btn danger">
+                            <FaTrash size={11} /> Delete
+                          </button>
+                        </Popconfirm>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -604,9 +712,11 @@ export default function FoodList() {
         onClose={() => setLightboxOpen(false)}
       />
 
-      {/* Add/Edit Dish Modal */}
+      {/* Add/Edit Item Modal */}
       <Modal
         open={modalOpen}
+        centered
+        destroyOnClose
         title={editingFood ? "Edit Menu / Add-on Item" : "Add Menu / Add-on Item"}
         onCancel={() => setModalOpen(false)}
         onOk={handleSaveFood}
@@ -615,7 +725,7 @@ export default function FoodList() {
         width={600}
         okButtonProps={{ style: { background: "#16284c", borderColor: "#16284c" } }}
       >
-        <div className="d-flex flex-column gap-3 py-2">
+        <div className="cnr-modern-form d-flex flex-column gap-3 py-2">
           <div className="row g-2">
             <div className="col-12 col-md-7">
               <label className="form-label mb-1" style={{ fontSize: "12px", fontWeight: 600 }}>Item Name *</label>
@@ -626,7 +736,7 @@ export default function FoodList() {
               />
             </div>
             <div className="col-6 col-md-5">
-              <label className="form-label mb-1" style={{ fontSize: "12px", fontWeight: 600 }}>Dietary Type</label>
+              <label className="form-label mb-1" style={{ fontSize: "12px", fontWeight: 600 }}>Type</label>
               <Select
                 value={formState.type}
                 onChange={(val) => setFormState({ ...formState, type: val })}
@@ -635,7 +745,7 @@ export default function FoodList() {
                   { label: "Veg", value: "Veg" },
                   { label: "Non-Veg", value: "Non-Veg" },
                   { label: "Vegan", value: "Vegan" },
-                  { label: "Service", value: "Service" },
+                  { label: "Service (Non-food)", value: "Service" },
                 ]}
               />
             </div>
@@ -643,18 +753,63 @@ export default function FoodList() {
 
           <div className="row g-2">
             <div className="col-12 col-md-6">
-              <label className="form-label mb-1" style={{ fontSize: "12px", fontWeight: 600 }}>Category *</label>
+              <label className="form-label mb-1" style={{ fontSize: "12px", fontWeight: 600 }}>Group *</label>
               <Select
                 value={formState.category_id}
                 onChange={(val) => setFormState({ ...formState, category_id: val })}
                 style={{ width: "100%" }}
-                placeholder="Select service category"
+                placeholder="Select or add group"
                 options={[
                   ...categories.map((c) => ({ label: c.name, value: c.id })),
                   ...SERVICE_CATEGORY_PRESETS
                     .filter((p) => !categories.some((c) => c.name.toLowerCase() === p.toLowerCase()))
-                    .map((p) => ({ label: `${p} (create in Categories)`, value: `preset:${p}`, disabled: true })),
+                    .map((p) => ({ label: p, value: `preset:${p}` })),
+                  ...(String(formState.category_id || "").startsWith("preset:") &&
+                  !SERVICE_CATEGORY_PRESETS.some(
+                    (p) => `preset:${p}` === String(formState.category_id)
+                  )
+                    ? [
+                        {
+                          label: String(formState.category_id).slice(7),
+                          value: formState.category_id,
+                        },
+                      ]
+                    : []),
                 ]}
+                dropdownRender={(menu) => (
+                  <>
+                    {menu}
+                    <div
+                      className="d-flex gap-1 p-2"
+                      style={{ borderTop: "1px solid #f1f5f9" }}
+                      onMouseDown={(e) => e.stopPropagation()}
+                    >
+                      <Input
+                        size="small"
+                        placeholder="New group name"
+                        value={newGroupName}
+                        onChange={(e) => setNewGroupName(e.target.value)}
+                      />
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          const name = newGroupName.trim();
+                          if (!name) return;
+                          const hit = categories.find(
+                            (c) => String(c.name || "").toLowerCase() === name.toLowerCase()
+                          );
+                          setFormState({
+                            ...formState,
+                            category_id: hit ? hit.id : `preset:${name}`,
+                          });
+                          setNewGroupName("");
+                        }}
+                      >
+                        Use
+                      </Button>
+                    </div>
+                  </>
+                )}
               />
             </div>
             <div className="col-6 col-md-3">
@@ -668,11 +823,13 @@ export default function FoodList() {
             </div>
             <div className="col-6 col-md-3 d-flex flex-column justify-content-end">
               <div className="d-flex align-items-center justify-content-between gap-2 pb-1" style={{ fontSize: 12 }}>
-                <span>Available</span>
+                <span>Active</span>
                 <Switch
                   size="small"
-                  checked={formState.is_available}
-                  onChange={(val) => setFormState({ ...formState, is_available: val })}
+                  checked={formState.status}
+                  onChange={(val) =>
+                    setFormState({ ...formState, status: val, is_available: val })
+                  }
                 />
               </div>
             </div>

@@ -10,15 +10,16 @@ export function resolveVendorCategory(profile, liveCategory = null) {
 export function getVendorMenuFlags(category = "") {
   const cat = String(category || "").trim().toLowerCase();
 
+  // 1 vendor = 1 primary stay type (Villa OR Rooms); Events & Business are common for all vendors
   if (cat === "villa" || cat === "villas") {
     return {
       category: "villa",
       isVillaOnly: true,
       showRooms: false,
       showVillas: true,
-      showEvents: false,
-      showBusiness: false,
-      useFlatMenu: true,
+      showEvents: true,
+      showBusiness: true,
+      useFlatMenu: false,
     };
   }
 
@@ -28,9 +29,9 @@ export function getVendorMenuFlags(category = "") {
       isVillaOnly: false,
       showRooms: true,
       showVillas: false,
-      showEvents: false,
-      showBusiness: false,
-      useFlatMenu: true,
+      showEvents: true,
+      showBusiness: true,
+      useFlatMenu: false,
     };
   }
 
@@ -46,12 +47,12 @@ export function getVendorMenuFlags(category = "") {
     };
   }
 
-  // Resort, All, or unset keeps every module available inside the grouped menu
+  // Resort (or unset): Rooms + common Events & Business (no Villas)
   return {
-    category: cat || "all",
+    category: cat || "resort",
     isVillaOnly: false,
     showRooms: true,
-    showVillas: true,
+    showVillas: false,
     showEvents: true,
     showBusiness: true,
     useFlatMenu: false,

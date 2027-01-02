@@ -127,6 +127,24 @@ export default function AccountUpdateForm() {
       step: "account",
     },
     {
+      label: "Legal Business Name (GST Invoice)",
+      name: "legal_name",
+      col: "col-12",
+      step: "account",
+    },
+    {
+      label: "GSTIN",
+      name: "gstin",
+      col: "col-6",
+      step: "account",
+    },
+    {
+      label: "PAN (Optional)",
+      name: "pan",
+      col: "col-6",
+      step: "account",
+    },
+    {
       label: "Account Description",
       name: "account_description",
       col: "col-12",

@@ -1,92 +1,76 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { MdBedroomParent, MdCancel, MdVpnKey } from "react-icons/md";
-import { FaCalendarPlus, FaEdit } from "react-icons/fa";
-import { FaDoorOpen, FaUser } from "react-icons/fa6";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FaCalendarAlt, FaCalendarPlus, FaStream, FaTable } from "react-icons/fa";
+import { FiRefreshCcw, FiSearch } from "react-icons/fi";
 import dayjs from "dayjs";
-import { Button, Dropdown, Spin } from "antd";
+import { Button, DatePicker, Input, Segmented, Select, Spin } from "antd";
 import { get } from "../../../services/ApiRouting";
 import NotFoundComman from "../../NotFound/NotFoundComman";
 import { getProfile, getToken } from "../../../services/Authentication";
 import { useDrawerContext } from "../../../context/DrawerControlContext";
 import AvailabilityBulkModal from "./AvailabilityBulkModal";
+import MonthCalendarView from "./MonthCalendarView";
+import RatesInventoryView from "./RatesInventoryView";
+import TapeChartView from "./TapeChartView";
+import { flattenRoomsWithCategories } from "./calendarPricing";
 import "./BookingCalendar.css";
-
-const ROOM_COL_W = 192;
-const DAY_COL_W = 104;
-const LANE_H = 34;
-
-const barStatusClass = (status) => {
-  const s = String(status || "").toLowerCase();
-  if (s === "booked") return "cnr-pms-bar-booked";
-  if (s === "check in" || s === "check-in") return "cnr-pms-bar-check-in";
-  if (s === "check out" || s === "check-out") return "cnr-pms-bar-check-out";
-  return "cnr-pms-bar-default";
-};
-
-function buildRoomLanes(roomBookings, calenderList) {
-  if (!calenderList.length || !roomBookings.length) return { laneCount: 0, bars: [] };
-  const rangeStart = dayjs(calenderList[0]).startOf("day");
-  const rangeEnd = dayjs(calenderList[calenderList.length - 1]).startOf("day");
-
-  const segments = [];
-  for (const b of roomBookings) {
-    if (!b.from) continue;
-    const checkIn = dayjs(b.from).startOf("day");
-    const rawOut = b.to ? dayjs(b.to).startOf("day") : checkIn;
-    const lastNight = rawOut.isAfter(checkIn) ? rawOut.subtract(1, "day") : checkIn;
-
-    if (lastNight.isBefore(rangeStart) || checkIn.isAfter(rangeEnd)) continue;
-
-    const startIdx = Math.max(0, checkIn.diff(rangeStart, "day"));
-    const endIdx = Math.min(calenderList.length - 1, lastNight.diff(rangeStart, "day"));
-    const totalNights = Math.max(1, rawOut.diff(checkIn, "day"));
-
-    segments.push({
-      ...b,
-      startIdx,
-      endIdx,
-      span: endIdx - startIdx + 1,
-      totalNights,
-      clippedLeft: checkIn.isBefore(rangeStart),
-      clippedRight: lastNight.isAfter(rangeEnd),
-    });
-  }
-
-  segments.sort((a, b) => a.startIdx - b.startIdx || b.span - a.span);
-
-  const laneEnds = [];
-  const bars = segments.map((seg) => {
-    let laneIdx = laneEnds.findIndex((end) => end < seg.startIdx);
-    if (laneIdx === -1) {
-      laneIdx = laneEnds.length;
-      laneEnds.push(seg.endIdx);
-    } else {
-      laneEnds[laneIdx] = seg.endIdx;
-    }
-    return { ...seg, laneIdx };
-  });
-
-  return { laneCount: laneEnds.length, bars };
-}
 
 export default function BookingList({
   dateRange,
   searchText,
+  setSearchText,
   data,
   availabilityRows = [],
   fetchData,
+  setDateRange,
+  handleCreateBooking,
+  legendBar = null,
 }) {
   const [loading, setLoading] = useState(false);
   const { access_token } = getToken();
   const { profile } = getProfile();
   const { setDrawerData } = useDrawerContext();
-  const [rooms, setRooms] = useState([]);
+  const [rawRooms, setRawRooms] = useState([]);
+
+  const [viewMode, setViewMode] = useState("tape"); // tape | rates | month
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [roomFilter, setRoomFilter] = useState("all");
+  const [expandedRooms, setExpandedRooms] = useState({});
+  const autoExpandedRef = useRef(false);
+  const prevNonMonthRangeRef = useRef(null);
 
   const [availModalOpen, setAvailModalOpen] = useState(false);
   const [availInitial, setAvailInitial] = useState(null);
   const [dragState, setDragState] = useState(null);
 
   const todayStr = useMemo(() => dayjs().format("YYYY-MM-DD"), []);
+
+  const rooms = useMemo(() => flattenRoomsWithCategories(rawRooms), [rawRooms]);
+
+  // Auto-expand physical room units (#101, #102...) on small/mid properties (<= 15 units)
+  useEffect(() => {
+    if (autoExpandedRef.current || !rooms.length) return;
+    const totalUnits = rooms.reduce(
+      (sum, r) => sum + (Array.isArray(r.rooms) ? r.rooms.length : 0),
+      0
+    );
+    if (totalUnits > 0 && totalUnits <= 15) {
+      const next = {};
+      for (const r of rooms) {
+        if (Array.isArray(r.rooms) && r.rooms.length >= 2) next[r.id] = true;
+      }
+      setExpandedRooms(next);
+    }
+    autoExpandedRef.current = true;
+  }, [rooms]);
+
+  const categories = useMemo(() => {
+    const counts = new Map();
+    for (const r of rooms) {
+      const label = r.categoryLabel || "Standard";
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([label, count]) => ({ label, count }));
+  }, [rooms]);
 
   const calenderList = useMemo(() => {
     if (!dateRange?.[0] || !dateRange?.[1]) return [];
@@ -103,13 +87,18 @@ export default function BookingList({
     return list;
   }, [dateRange]);
 
-  const overrideMap = useMemo(() => {
-    const map = new Map();
+  const { overrideMap, unitOverrideMap } = useMemo(() => {
+    const base = new Map();
+    const units = new Map();
     for (const row of availabilityRows) {
-      if (row.room_no && row.room_no !== "") continue;
-      map.set(`${row.room_id}::${String(row.date).slice(0, 10)}`, row);
+      const dateStr = String(row.date).slice(0, 10);
+      if (row.room_no && row.room_no !== "") {
+        units.set(`${row.room_id}::${row.room_no}::${dateStr}`, row);
+      } else {
+        base.set(`${row.room_id}::${dateStr}`, row);
+      }
     }
-    return map;
+    return { overrideMap: base, unitOverrideMap: units };
   }, [availabilityRows]);
 
   const bookingsByRoom = useMemo(() => {
@@ -133,7 +122,7 @@ export default function BookingList({
           }`,
           { Authorization: "Bearer " + access_token }
         );
-        setRooms(Array.isArray(resp?.data) ? resp.data : []);
+        setRawRooms(Array.isArray(resp?.data) ? resp.data : []);
       } catch (error) {
         console.error(error);
       } finally {
@@ -150,44 +139,65 @@ export default function BookingList({
     return () => clearTimeout(t);
   }, [fetchRoomData, searchText]);
 
+  const visibleRooms = useMemo(() => {
+    return rooms.filter((r) => {
+      if (categoryFilter !== "all" && (r.categoryLabel || "Standard") !== categoryFilter) {
+        return false;
+      }
+      if (roomFilter !== "all" && String(r.id) !== String(roomFilter)) {
+        return false;
+      }
+      return true;
+    });
+  }, [rooms, categoryFilter, roomFilter]);
+
   const openModalForRange = useCallback(
-    (room, fromStr, toStr) => {
+    (room, fromStr, toStr, roomNo = "") => {
       const [from, to] = fromStr <= toStr ? [fromStr, toStr] : [toStr, fromStr];
-      const existing = overrideMap.get(`${room.id}::${from}`);
+      const existing = roomNo
+        ? unitOverrideMap.get(`${room.id}::${roomNo}::${from}`) ||
+          overrideMap.get(`${room.id}::${from}`)
+        : overrideMap.get(`${room.id}::${from}`);
       const isSingle = from === to;
       setAvailInitial({
+        room_ids: [String(room.id)],
         room_id: room.id,
-        room_no: "",
+        room_no: roomNo,
         from,
         to,
         status: existing?.status || "available",
         daily_price: isSingle && existing?.daily_price ? existing.daily_price : "",
+        min_stay: isSingle && existing?.min_stay ? existing.min_stay : "",
         note: isSingle ? existing?.note || "" : "",
       });
       setAvailModalOpen(true);
     },
-    [overrideMap]
+    [overrideMap, unitOverrideMap]
   );
 
   useEffect(() => {
     if (!dragState) return undefined;
     const handleMouseUp = () => {
-      const { room, startDate, endDate } = dragState;
+      const { room, roomNo, startDate, endDate } = dragState;
       setDragState(null);
-      openModalForRange(room, startDate, endDate);
+      openModalForRange(room, startDate, endDate, roomNo || "");
     };
     window.addEventListener("mouseup", handleMouseUp);
     return () => window.removeEventListener("mouseup", handleMouseUp);
   }, [dragState, openModalForRange]);
 
-  const openBulkUpdate = () => {
+  const openBulkUpdate = (targetRoom = null) => {
+    const defaultIds = targetRoom
+      ? [String(targetRoom.id)]
+      : visibleRooms.map((r) => String(r.id));
     setAvailInitial({
-      room_id: rooms.length > 1 ? "all" : rooms[0]?.id ?? "",
+      room_ids: defaultIds,
       room_no: "",
       from: calenderList[0] || todayStr,
-      to: calenderList[Math.min(2, Math.max(0, calenderList.length - 1))] || todayStr,
+      to: calenderList[Math.min(6, Math.max(0, calenderList.length - 1))] || todayStr,
       status: "available",
       daily_price: "",
+      min_stay: "",
       note: "",
     });
     setAvailModalOpen(true);
@@ -203,8 +213,14 @@ export default function BookingList({
     });
   };
 
-  const isDateInDrag = (roomId, dateStr) => {
-    if (!dragState || dragState.room.id !== roomId) return false;
+  const isDateInDrag = (roomId, roomNo, dateStr) => {
+    if (
+      !dragState ||
+      dragState.room.id !== roomId ||
+      String(dragState.roomNo || "") !== String(roomNo || "")
+    ) {
+      return false;
+    }
     const [a, b] =
       dragState.startDate <= dragState.endDate
         ? [dragState.startDate, dragState.endDate]
@@ -212,346 +228,239 @@ export default function BookingList({
     return dateStr >= a && dateStr <= b;
   };
 
-  const gridWidth = calenderList.length * DAY_COL_W;
+  const toggleExpandRoom = (roomId) => {
+    setExpandedRooms((prev) => ({ ...prev, [roomId]: !prev[roomId] }));
+  };
+
+  const handleModeChange = (mode) => {
+    if (mode === "month" && viewMode !== "month") {
+      prevNonMonthRangeRef.current = dateRange;
+      setViewMode("month");
+      setDateRange?.([dayjs().startOf("month"), dayjs().endOf("month")]);
+      return;
+    }
+    if (mode !== "month" && viewMode === "month") {
+      const saved = prevNonMonthRangeRef.current;
+      const validSaved =
+        saved?.[0] &&
+        saved?.[1] &&
+        !dayjs(saved[0]).isBefore(dayjs().startOf("day"), "day");
+      setDateRange?.(
+        validSaved ? saved : [dayjs().startOf("day"), dayjs().startOf("day").add(20, "days")]
+      );
+    }
+    setViewMode(mode);
+  };
+
+  const handleJumpToTapeDate = (room, dateStr) => {
+    setViewMode("tape");
+    setExpandedRooms((prev) => ({ ...prev, [room.id]: true }));
+    const target = dayjs(dateStr).startOf("day");
+    const inCurrent =
+      dateRange?.[0] &&
+      dateRange?.[1] &&
+      !target.isBefore(dayjs(dateRange[0]).startOf("day")) &&
+      !target.isAfter(dayjs(dateRange[1]).startOf("day"));
+    if (!inCurrent) {
+      setDateRange?.([target.subtract(2, "day"), target.add(18, "day")]);
+    }
+  };
+
+  const pickerValue =
+    dateRange?.[0] && dateRange?.[1]
+      ? [dayjs(dateRange[0]), dayjs(dateRange[1])]
+      : null;
+
+  const jumpDays = (days) => {
+    const start = dayjs().startOf("day");
+    setDateRange?.([start, start.add(days, "day")]);
+  };
 
   return (
     <Spin spinning={loading}>
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <span style={{ fontSize: 12, color: "#64748b" }}>
-          Click or drag across dates on a room row to update daily rates, block dates, or mark maintenance.
-        </span>
-        <Button
-          size="small"
-          type="primary"
-          icon={<FaCalendarPlus size={11} />}
-          onClick={openBulkUpdate}
-          disabled={!rooms.length}
-          style={{ background: "#16284c", borderColor: "#16284c", fontWeight: 600 }}
-        >
-          Bulk Update Rates
-        </Button>
+      <div className="cnr-bk-toolbar">
+        <div className="cnr-bk-toolbar-group">
+          <Segmented
+            size="small"
+            value={viewMode}
+            onChange={handleModeChange}
+            options={[
+              {
+                label: (
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <FaStream size={9.5} /> Tape Chart
+                  </span>
+                ),
+                value: "tape",
+              },
+              {
+                label: (
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <FaTable size={9.5} /> Rates &amp; Inventory
+                  </span>
+                ),
+                value: "rates",
+              },
+              {
+                label: (
+                  <span className="d-inline-flex align-items-center gap-1">
+                    <FaCalendarAlt size={9.5} /> Month
+                  </span>
+                ),
+                value: "month",
+              },
+            ]}
+          />
+
+          {viewMode !== "month" && (
+            <>
+              <DatePicker.RangePicker
+                size="small"
+                allowClear={false}
+                value={pickerValue}
+                format="DD MMM YY"
+                className="cnr-bk-range"
+                onChange={(value) => {
+                  if (value?.[0] && value?.[1]) setDateRange?.(value);
+                }}
+              />
+
+              <div className="d-inline-flex align-items-center gap-1">
+                <Button size="small" className="cnr-bk-chip-btn" onClick={() => jumpDays(20)}>
+                  Today
+                </Button>
+                <Button size="small" className="cnr-bk-chip-btn" onClick={() => jumpDays(13)}>
+                  14d
+                </Button>
+                <Button size="small" className="cnr-bk-chip-btn" onClick={() => jumpDays(29)}>
+                  30d
+                </Button>
+              </div>
+            </>
+          )}
+
+          <Input
+            size="small"
+            placeholder="Filter room..."
+            prefix={<FiSearch size={12} color="#64748b" />}
+            value={searchText}
+            allowClear
+            className="cnr-bk-search"
+            onChange={(e) => setSearchText?.(e.target.value)}
+          />
+        </div>
+
+        <div className="cnr-bk-toolbar-group">
+          {categories.length >= 2 && (
+            <Select
+              size="small"
+              value={categoryFilter}
+              onChange={(val) => {
+                setCategoryFilter(val);
+                setRoomFilter("all");
+              }}
+              className="cnr-bk-select"
+              style={{ width: 140 }}
+              options={[
+                { label: `All Types (${rooms.length})`, value: "all" },
+                ...categories.map((c) => ({
+                  label: `${c.label} (${c.count})`,
+                  value: c.label,
+                })),
+              ]}
+            />
+          )}
+
+          {rooms.length >= 2 && (
+            <Select
+              size="small"
+              value={roomFilter}
+              onChange={setRoomFilter}
+              className="cnr-bk-select"
+              style={{ width: 165 }}
+              options={[
+                { label: `All Rooms (${rooms.length})`, value: "all" },
+                ...rooms
+                  .filter(
+                    (r) =>
+                      categoryFilter === "all" ||
+                      (r.categoryLabel || "Standard") === categoryFilter
+                  )
+                  .map((rm) => ({
+                    label: rm.room_villa_name,
+                    value: String(rm.id),
+                  })),
+              ]}
+            />
+          )}
+
+          <Button
+            size="small"
+            className="cnr-bk-icon-btn"
+            icon={<FiRefreshCcw size={12} />}
+            title="Refresh"
+            onClick={fetchData}
+          />
+
+          <Button
+            size="small"
+            type="primary"
+            className="cnr-bk-primary-btn"
+            icon={<FaCalendarPlus size={10.5} />}
+            onClick={() => openBulkUpdate(null)}
+            disabled={!visibleRooms.length}
+          >
+            Bulk Rates
+          </Button>
+        </div>
       </div>
 
-      {rooms.length > 0 ? (
-        <div className={`cnr-pms-wrap${dragState ? " is-dragging" : ""}`}>
-          <table
-            className="cnr-pms-table"
-            style={{ width: ROOM_COL_W + gridWidth, minWidth: "100%" }}
-          >
-            <thead>
-              <tr>
-                <th
-                  className="cnr-pms-corner"
-                  style={{ width: ROOM_COL_W, minWidth: ROOM_COL_W }}
-                >
-                  <span className="d-inline-flex align-items-center gap-1">
-                    <MdBedroomParent size={14} color="#13478a" />
-                    Rooms &amp; Rates
-                  </span>
-                </th>
-                {calenderList.map((dateStr) => {
-                  const d = dayjs(dateStr);
-                  const dow = d.day();
-                  const isWeekend = dow === 0 || dow === 5 || dow === 6;
-                  const isToday = dateStr === todayStr;
-                  return (
-                    <th
-                      key={dateStr}
-                      className={`cnr-pms-day-th${isToday ? " is-today" : isWeekend ? " is-weekend" : ""}`}
-                      style={{ width: DAY_COL_W, minWidth: DAY_COL_W }}
-                    >
-                      <div
-                        style={{
-                          fontSize: 10,
-                          textTransform: "uppercase",
-                          letterSpacing: "0.04em",
-                          color: isToday ? "#13478a" : isWeekend ? "#92400e" : "#64748b",
-                          fontWeight: 700,
-                        }}
-                      >
-                        {isToday ? "Today" : d.format("ddd")}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: isToday ? "#13478a" : "#16284c",
-                          fontWeight: 700,
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        {d.format("DD MMM")}
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.map((room) => {
-                const roomBookings = [
-                  ...(bookingsByRoom.get(String(room.id)) || []),
-                  ...((bookingsByRoom.get(String(room.room_villa_name)) || []).filter(
-                    (b) => !b.room_id
-                  )),
-                ];
-                const { laneCount, bars } = buildRoomLanes(roomBookings, calenderList);
-                const lanesHeight = laneCount > 0 ? laneCount * LANE_H + 6 : 0;
-                const unitCount = Array.isArray(room.rooms) ? room.rooms.length : 0;
+      {legendBar}
 
-                return (
-                  <tr key={room.id}>
-                    <td
-                      className="cnr-pms-room-td"
-                      style={{ width: ROOM_COL_W, minWidth: ROOM_COL_W }}
-                    >
-                      <div
-                        title={room.room_villa_name}
-                        style={{
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                          color: "#16284c",
-                          lineHeight: 1.25,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          display: "-webkit-box",
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: "vertical",
-                        }}
-                      >
-                        {room.room_villa_name}
-                      </div>
-                      <div style={{ fontSize: 10.5, color: "#64748b", marginTop: 3 }}>
-                        {room.price
-                          ? `Base ₹${Number(room.price).toLocaleString("en-IN")}`
-                          : "No base rate"}
-                        {unitCount > 0 ? ` · ${unitCount} ${unitCount === 1 ? "unit" : "units"}` : ""}
-                      </div>
-                    </td>
-                    <td colSpan={calenderList.length} className="cnr-pms-grid-td">
-                      <div className="cnr-pms-track" style={{ width: gridWidth }}>
-                        {laneCount > 0 && (
-                          <div
-                            className="cnr-pms-lanes-bg"
-                            style={{ height: lanesHeight, width: gridWidth }}
-                          >
-                            {calenderList.map((dateStr) => {
-                              const dow = dayjs(dateStr).day();
-                              const isWeekend = dow === 0 || dow === 5 || dow === 6;
-                              const isToday = dateStr === todayStr;
-                              return (
-                                <div
-                                  key={dateStr}
-                                  className={`cnr-pms-lane-cell${
-                                    isToday ? " is-today" : isWeekend ? " is-weekend" : ""
-                                  }`}
-                                  style={{ width: DAY_COL_W }}
-                                />
-                              );
-                            })}
-
-                            {bars.map((bar, idx) => {
-                              const menuItems = [
-                                {
-                                  key: "edit",
-                                  label: <span style={{ fontSize: 13 }}>Edit Booking</span>,
-                                  icon: <FaEdit style={{ color: "#d97706" }} />,
-                                  onClick: () =>
-                                    handleViewBookingDetail(
-                                      "Edit Booking",
-                                      "EditBooking",
-                                      bar.booking_id
-                                    ),
-                                },
-                                profile?.access?.check_in && {
-                                  key: "status",
-                                  label: (
-                                    <span style={{ fontSize: 13 }}>
-                                      {bar.status === "booked" ? "Check In" : "Check Out"}
-                                    </span>
-                                  ),
-                                  icon: <MdVpnKey style={{ color: "#15803d" }} />,
-                                  onClick: () =>
-                                    handleViewBookingDetail(
-                                      bar.status === "booked" ? "Check In" : "Check Out",
-                                      bar.status === "booked" ? "CheckIn" : "CheckOut",
-                                      bar.booking_id
-                                    ),
-                                },
-                                profile?.access?.cancel_booking && {
-                                  key: "cancel",
-                                  label: <span style={{ fontSize: 13 }}>Cancel Room</span>,
-                                  icon: <MdCancel style={{ color: "#dc2626" }} />,
-                                  onClick: () =>
-                                    handleViewBookingDetail(
-                                      "Cancel Room",
-                                      "CancelRoom",
-                                      bar.booking_id
-                                    ),
-                                },
-                              ].filter(Boolean);
-
-                              const leftPx = bar.startIdx * DAY_COL_W + (bar.clippedLeft ? 0 : 4);
-                              const widthPx =
-                                bar.span * DAY_COL_W -
-                                (bar.clippedLeft ? 0 : 4) -
-                                (bar.clippedRight ? 0 : 4);
-
-                              return (
-                                <Dropdown
-                                  key={`${bar.booking_id}-${bar.room_no || idx}`}
-                                  trigger={["click"]}
-                                  menu={{ items: menuItems }}
-                                  placement="bottomLeft"
-                                  arrow
-                                >
-                                  <div
-                                    className={`cnr-pms-bar ${barStatusClass(bar.status)}`}
-                                    title={`${bar.name || "Guest"} · ${bar.booking_id} · ${bar.totalNights} ${
-                                      bar.totalNights === 1 ? "night" : "nights"
-                                    } · ${bar.quantity || 1} room(s)`}
-                                    style={{
-                                      left: leftPx,
-                                      width: Math.max(48, widthPx),
-                                      top: 4 + bar.laneIdx * LANE_H,
-                                      borderRadius: `${bar.clippedLeft ? 0 : 5}px ${
-                                        bar.clippedRight ? 0 : 5
-                                      }px ${bar.clippedRight ? 0 : 5}px ${
-                                        bar.clippedLeft ? 0 : 5
-                                      }px`,
-                                    }}
-                                  >
-                                    <FaUser size={10} style={{ flexShrink: 0, opacity: 0.9 }} />
-                                    <span
-                                      style={{
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                      }}
-                                    >
-                                      {bar.name || "Guest"}
-                                    </span>
-                                    <span style={{ opacity: 0.85, fontSize: 10.5, flexShrink: 0 }}>
-                                      · {bar.totalNights}n
-                                    </span>
-                                    {Number(bar.quantity) > 1 && (
-                                      <span
-                                        className="d-inline-flex align-items-center gap-1"
-                                        style={{ opacity: 0.9, fontSize: 10.5, flexShrink: 0 }}
-                                      >
-                                        <FaDoorOpen size={10} />
-                                        {bar.quantity}
-                                      </span>
-                                    )}
-                                  </div>
-                                </Dropdown>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        <div className="cnr-pms-rates-row">
-                          {calenderList.map((dateStr) => {
-                            const dow = dayjs(dateStr).day();
-                            const isWeekend = dow === 0 || dow === 5 || dow === 6;
-                            const isToday = dateStr === todayStr;
-                            const ov = overrideMap.get(`${room.id}::${dateStr}`);
-                            const st = ov?.status || "available";
-                            const hasOverridePrice =
-                              ov?.daily_price !== null &&
-                              ov?.daily_price !== undefined &&
-                              Number(ov.daily_price) > 0;
-                            const displayPrice = hasOverridePrice ? ov.daily_price : room.price;
-                            const selected = isDateInDrag(room.id, dateStr);
-
-                            return (
-                              <div
-                                key={dateStr}
-                                className={`cnr-pms-rate-cell${
-                                  st === "blocked"
-                                    ? " is-blocked"
-                                    : st === "maintenance"
-                                    ? " is-maintenance"
-                                    : isToday
-                                    ? " is-today"
-                                    : isWeekend
-                                    ? " is-weekend"
-                                    : ""
-                                }${selected ? " is-selected" : ""}`}
-                                style={{ width: DAY_COL_W }}
-                                title={
-                                  ov?.note
-                                    ? `${st.toUpperCase()} — ${ov.note}`
-                                    : "Click or drag to update rate / availability"
-                                }
-                                onMouseDown={(e) => {
-                                  if (e.button !== 0) return;
-                                  e.preventDefault();
-                                  setDragState({
-                                    room,
-                                    startDate: dateStr,
-                                    endDate: dateStr,
-                                  });
-                                }}
-                                onMouseEnter={() => {
-                                  if (dragState && dragState.room.id === room.id) {
-                                    setDragState((prev) =>
-                                      prev ? { ...prev, endDate: dateStr } : null
-                                    );
-                                  }
-                                }}
-                              >
-                                <span
-                                  style={{
-                                    fontSize: 10,
-                                    fontWeight: 600,
-                                    color:
-                                      st === "blocked"
-                                        ? "#991b1b"
-                                        : st === "maintenance"
-                                        ? "#92400e"
-                                        : "#15803d",
-                                    lineHeight: 1.1,
-                                  }}
-                                >
-                                  {st === "blocked"
-                                    ? "Blocked"
-                                    : st === "maintenance"
-                                    ? "Maint."
-                                    : "Open"}
-                                </span>
-                                {displayPrice ? (
-                                  <span
-                                    style={{
-                                      fontSize: 10.5,
-                                      fontWeight: hasOverridePrice ? 700 : 500,
-                                      color:
-                                        st === "blocked" || st === "maintenance"
-                                          ? "inherit"
-                                          : hasOverridePrice
-                                          ? "#13478a"
-                                          : "#475569",
-                                      marginTop: 1,
-                                    }}
-                                  >
-                                    ₹{Number(displayPrice).toLocaleString("en-IN")}
-                                  </span>
-                                ) : null}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
+      {visibleRooms.length === 0 ? (
         <NotFoundComman
           title="No Room Found !"
           description=""
           img="https://www.iconpacks.net/icons/2/free-sad-face-icon-2691-thumb.png"
+        />
+      ) : viewMode === "month" ? (
+        <MonthCalendarView
+          rooms={visibleRooms}
+          bookings={data}
+          overrideMap={overrideMap}
+          accessToken={access_token}
+          onSaved={fetchData}
+          onMonthChange={(range) => setDateRange?.(range)}
+        />
+      ) : viewMode === "rates" ? (
+        <RatesInventoryView
+          rooms={visibleRooms}
+          calenderList={calenderList}
+          bookingsByRoom={bookingsByRoom}
+          overrideMap={overrideMap}
+          unitOverrideMap={unitOverrideMap}
+          todayStr={todayStr}
+          accessToken={access_token}
+          onSaved={fetchData}
+          onBulkRoom={(room) => openBulkUpdate(room)}
+          onJumpToTape={handleJumpToTapeDate}
+        />
+      ) : (
+        <TapeChartView
+          rooms={visibleRooms}
+          calenderList={calenderList}
+          bookingsByRoom={bookingsByRoom}
+          overrideMap={overrideMap}
+          unitOverrideMap={unitOverrideMap}
+          expandedRooms={expandedRooms}
+          toggleExpandRoom={toggleExpandRoom}
+          dragState={dragState}
+          setDragState={setDragState}
+          isDateInDrag={isDateInDrag}
+          todayStr={todayStr}
+          profile={profile}
+          onBookingAction={handleViewBookingDetail}
+          onQuickBook={handleCreateBooking}
         />
       )}
 

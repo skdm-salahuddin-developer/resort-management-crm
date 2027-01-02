@@ -99,14 +99,14 @@ export default function VendorCommissionModal({
       open={open}
       centered
       width={580}
-      title="Vendor Commission Rates (% on Pre-GST Amount)"
+      title="Vendor Commission Rates"
       onCancel={onClose}
       footer={
         <Button onClick={onClose}>Close</Button>
       }
     >
       <div style={{ fontSize: 12, color: "#64748b", marginBottom: 12 }}>
-        Default Indian OTA rate is 15%. Updating a vendor recalculates all pending/unsettled bookings.
+        Updating a vendor recalculates pending bookings.
       </div>
       <Table
         rowKey="id"
